@@ -420,6 +420,9 @@ router.post('/login', asyncRoute(async (req, res) => {
  * (issue #81) instead of silently running from stale cache (issue #75).
  */
 router.get('/bootstrap', softDeviceAuth, asyncRoute(async (req, res) => {
+  // A booth may press "Check for event" repeatedly; never let a cached snapshot
+  // hide a newly assigned or started event.
+  res.setHeader('Cache-Control', 'no-store');
   const auth = req.deviceAuth;
   if (!req.device || auth.state !== BOOTH_STATES.ACTIVE) {
     if (auth.state === BOOTH_STATES.SUSPENDED && req.device && req.organization) {

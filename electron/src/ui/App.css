@@ -124,6 +124,8 @@
 @keyframes pulse { 70%,100% { transform: scale(1.18); opacity: 0; } }
 .waiting-content h1 { margin: 12px 0 4px; font-family: 'Fredoka Variable'; font-size: clamp(38px, 5vw, 72px); font-weight: 590; }
 .waiting-content > p { min-height: 27px; margin: 5px 0 28px; color: var(--muted); font-size: 18px; }
+.waiting-check { margin-top: 12px; color: var(--muted); font-size: 11px; }
+.waiting-error { max-width: 560px; margin: 12px auto 0; padding: 9px 12px; border: 1px solid #f4cbd2; border-radius: 10px; color: #a9364a; background: var(--red-soft); font-size: 12px; }
 .waiting-device { margin-top: 26px; color: var(--faint); font-size: 11px; }
 .status-dot { width: 8px; height: 8px; margin-right: 5px; display: inline-block; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
 .start-screen { grid-template-rows: 74px 1fr; }

@@ -21,8 +21,10 @@ hardware certification.
 
 ### Nikon D5600 troubleshooting
 
-`ConnectDevice failed: 179` with `id=4294967295` / `productId=0` means the Nikon SDK sees a cached
-camera name but not a usable USB device handle. The D5600 has no separate USB-mode menu, so check:
+`ConnectDevice failed: 179` with `id=4294967295` / `productId=0`, or
+`Nikon SDK sees a camera but no usable USB handle`, means the SDK sees a cached camera name but not a
+usable USB handle. The bridge now re-enumerates for a few seconds before failing and prints `id`,
+`available`, and `productId` for each device. The D5600 has no separate USB-mode menu, so check:
 
 - camera Wi-Fi and Bluetooth are **off** (SnapBridge can block USB),
 - a memory card is inserted and the camera is awake (not auto-powered-off),
@@ -31,7 +33,12 @@ camera name but not a usable USB device handle. The D5600 has no separate USB-mo
 - Windows Device Manager lists it under **Cameras / Imaging devices**, not as a removable drive.
 
 Then unplug/replug USB and press **Retry camera**. If it still appears as mass storage under
-*Portable Devices*, remove that device entry in Device Manager and re-enumerate it.
+*Portable Devices*, remove that device entry in Device Manager and re-enumerate it. If the error
+persists, send the whole `Detected:` line: `id=4294967295` is a stale SDK handle, while a real `id`
+with `available=false` points to a camera/driver session that is still busy.
+
+Other notes:
+
 - Cloudinary-backed photo delivery is implemented in the backend services; Electron's offline queue
   and local cache remain client-side session mechanisms.
 

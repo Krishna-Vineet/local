@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HttpApi, normalizeSnapshot, type PartnerBoothSnapshot, type LoginInput } from './api'
+import type { Installation } from '../types'
 
 const loginInput: LoginInput = {
   email: 'booth@happypix.com.au',
@@ -93,5 +94,34 @@ describe('booth HttpApi and snapshot normalization', () => {
 
     const api = new HttpApi('http://localhost:5000')
     await expect(api.login(loginInput)).rejects.toThrow('Invalid booth credentials')
+  })
+
+  it('bypasses the HTTP cache for manual event checks', async () => {
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        device: { id: 'dev-1', name: 'Kiosk One', uuid: 'uuid-123' },
+        organization: { id: 'org-1', name: 'Test Org' },
+        settings: {},
+        event: null,
+        revision: 'rev-1',
+        serverTime: '2026-09-27T12:00:00Z',
+      }),
+    })
+    globalThis.fetch = mockFetch
+
+    const installation: Installation = {
+      deviceUuid: 'test-device-uuid',
+      deviceToken: 'jwt-device-token',
+      deviceId: 'dev-1',
+      organizationId: 'org-1',
+      pairedAt: '2026-09-27T12:00:00Z',
+    }
+    const api = new HttpApi('http://localhost:5000')
+    await api.bootstrap(installation)
+
+    const [url, init] = mockFetch.mock.calls[0]
+    expect(url).toContain('/api/booth/bootstrap?nocache=')
+    expect(init).toMatchObject({ method: 'GET', cache: 'no-store' })
   })
 })

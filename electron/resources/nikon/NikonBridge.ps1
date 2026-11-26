@@ -439,19 +439,30 @@ public static class NikonBridge {
     }
 
     static bool IsSdkUsableDevice(NkMAIDDeviceInfo info) {
-        return info.Availability
-            && info.ID != kNkMAIDInvalidDeviceId
+        // The CS Layer can briefly report availability=false while it finishes
+        // enumerating a body. ConnectDevice is the authoritative ownership test;
+        // only the sentinel handle and a missing name cannot be connected at all.
+        return info.ID != kNkMAIDInvalidDeviceId
             && !string.IsNullOrEmpty((info.Name ?? "").Trim('\0'));
+    }
+
+    static string DescribeDevices(List<NkMAIDDeviceInfo> devices) {
+        if (devices.Count == 0) return "no devices";
+        var sb = new StringBuilder();
+        for (int i = 0; i < devices.Count; i++) {
+            if (i > 0) sb.Append("; ");
+            var info = devices[i];
+            sb.Append("camera=\"").Append((info.Name ?? "").Trim('\0'))
+              .Append("\", id=").Append(info.ID)
+              .Append(", available=").Append(info.Availability ? "true" : "false")
+              .Append(", productId=").Append(info.ulConnectedPID);
+        }
+        return sb.ToString();
     }
 
     static string CmdConnect(int id, string line) {
         if (!sdkInitialized) return Err(id, "SDK not initialized");
         if (deviceConnected) return Ok(id, "{\"already\":true,\"name\":\"" + EscJson(connectedDeviceName) + "\"}");
-        List<NkMAIDDeviceInfo> devices;
-        int enumResult = ReadDevices(out devices);
-        if (enumResult != kNkMAIDResult_NoError)
-            return Err(id, "EnumDevices failed: " + DescribeSdkResult(enumResult));
-        if (devices.Count == 0) return Err(id, "No Nikon camera detected via USB");
 
         // Prefer the explicitly requested device ID; otherwise choose the first
         // available camera as before.
@@ -459,25 +470,40 @@ public static class NikonBridge {
         bool hasRequestedId = line.IndexOf("\"deviceId\"", StringComparison.Ordinal) >= 0;
         NkMAIDDeviceInfo chosen = default(NkMAIDDeviceInfo);
         bool found = false;
-        string cachedNames = "";
-        for (int i = 0; i < devices.Count; i++) {
-            var info = devices[i];
-            string name = (info.Name ?? "").Trim('\0');
-            if (devices.Count > 0 && cachedNames.Length > 0) cachedNames += ", ";
-            cachedNames += name;
-            if (IsSdkUsableDevice(info) && (!hasRequestedId || info.ID == (uint)requestedId)) {
-                chosen = info;
-                found = true;
-                break;
+        string details = "no devices";
+
+        // EnumDevices is asynchronous on some bodies: the SDK can first show a
+        // cached name with the uint.MaxValue sentinel, then replace it with a
+        // real handle a moment later. Re-probe briefly before reporting failure.
+        for (int attempt = 0; attempt < 10 && !found; attempt++) {
+            List<NkMAIDDeviceInfo> devices;
+            int enumResult = ReadDevices(out devices);
+            if (enumResult != kNkMAIDResult_NoError)
+                return Err(id, "EnumDevices failed: " + DescribeSdkResult(enumResult));
+            details = DescribeDevices(devices);
+
+            // First take a camera the SDK says is available; then accept a valid
+            // handle whose availability flag has not settled yet.
+            for (int pass = 0; pass < 2 && !found; pass++) {
+                for (int i = 0; i < devices.Count; i++) {
+                    var info = devices[i];
+                    if (!IsSdkUsableDevice(info)) continue;
+                    if (pass == 0 && !info.Availability) continue;
+                    if (hasRequestedId && info.ID != (uint)requestedId) continue;
+                    chosen = info;
+                    found = true;
+                    break;
+                }
             }
+            if (!found) System.Threading.Thread.Sleep(400);
         }
+
         if (!found) {
             if (hasRequestedId)
-                return Err(id, "Requested Nikon device ID is not available: " + requestedId);
+                return Err(id, "Requested Nikon device ID is not available: " + requestedId + ". Detected: " + details + ".");
 
-            if (devices.Count > 0)
-                return Err(id, "Nikon SDK sees " + cachedNames + " but the device handle is unavailable. Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.");
-            return Err(id, "No Nikon camera detected via USB");
+            return Err(id, "Nikon SDK sees a camera but no usable USB handle. Detected: " + details
+                + ". Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.");
         }
 
         int res = fnConnectDevice(chosen.ID, IntPtr.Zero);
@@ -486,7 +512,8 @@ public static class NikonBridge {
                 + " (camera=\"" + (chosen.Name ?? "").Trim('\0') + "\", id=" + chosen.ID
                 + ", productId=" + chosen.ulConnectedPID
                 + ", sdk=\"" + sdkDirectory + "\", ControlServiceLayer=" + sdkFileVersion
-                + "). Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.";
+                + ", enumeration=\"" + DescribeDevices(new List<NkMAIDDeviceInfo> { chosen }) + "\")"
+                + ". Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.";
             return Err(id, message);
         }
 

@@ -80,6 +80,8 @@ function App() {
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [lastEventCheckAt, setLastEventCheckAt] = useState<number | null>(null)
   const [printing, setPrinting] = useState(false)
   const [outcome, setOutcome] = useState<PrintOutcome | null>(null)
   const [lastCompositeUrl, setLastCompositeUrl] = useState<string | null>(null)
@@ -159,6 +161,8 @@ function App() {
       installationRef.current = saved
       setInstallation(saved)
       setOnline(true)
+      setRefreshError(null)
+      setLastEventCheckAt(Date.now())
       applySnapshot(value)
       void (window as any).booth?.triggerQueueProcess?.()
     } catch {
@@ -286,6 +290,8 @@ function App() {
       installationRef.current = result.installation
       setInstallation(result.installation)
       setOnline(true)
+      setRefreshError(null)
+      setLastEventCheckAt(Date.now())
       applySnapshot(result.snapshot)
     } catch (reason) {
       setLoginError(reason instanceof Error ? reason.message : 'Could not pair this booth.')
@@ -295,14 +301,29 @@ function App() {
   }
 
   const refreshEvent = async () => {
-    if (!installation) return
-    setRefreshing(true)
-    try {
-      const value = await boothApi.bootstrap(installation)
-      setOnline(true)
-      applySnapshot(value)
-    } catch {
+    // The button must never be a silent no-op. Fall back to the ref (set during
+    // boot even when the initial request failed) and show the outcome on screen.
+    const activeInstallation = installationRef.current ?? installation
+    if (!activeInstallation) {
+      setRefreshError('This booth has no saved pairing. Pair it again to check for events.')
       setOnline(false)
+      return
+    }
+    setRefreshing(true)
+    setRefreshError(null)
+    console.info('[booth] Check for event: GET /api/booth/bootstrap')
+    try {
+      const value = await boothApi.bootstrap(activeInstallation)
+      setOnline(true)
+      setLastEventCheckAt(Date.now())
+      applySnapshot(value)
+      console.info(`[booth] Check for event complete: ${value.event?.status ?? 'no event'}`)
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : 'Event check failed.'
+      setRefreshError(message)
+      setLastEventCheckAt(Date.now())
+      setOnline(false)
+      console.warn('[booth] Check for event failed:', message)
     } finally {
       setRefreshing(false)
     }
@@ -536,7 +557,7 @@ function App() {
   if (screen === 'boot') return <BootScreen message={bootMessage}/>
   if (screen === 'login') return <LoginScreen busy={loginBusy} error={loginError} onLogin={login}/>
   if (screen === 'standby' || !snapshot) return <StandbyScreen busy={refreshing} onRetry={() => void reconnect()} onPairNew={() => setScreen('login')}/>
-  if (screen === 'waiting' || !snapshot.event) return <WaitingScreen snapshot={snapshot} refreshing={refreshing} onRefresh={() => void refreshEvent()}/>
+  if (screen === 'waiting' || !snapshot.event) return <WaitingScreen snapshot={snapshot} refreshing={refreshing} error={refreshError} lastCheckedAt={lastEventCheckAt} onRefresh={() => void refreshEvent()}/>
 
   const event = snapshot.event
   let content

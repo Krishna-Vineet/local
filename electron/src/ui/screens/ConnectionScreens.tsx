@@ -166,7 +166,13 @@ const WAITING_LINES = [
   'Camera-ready. Confetti-ready. Guest-ready.',
 ]
 
-export function WaitingScreen({ snapshot, refreshing, onRefresh }: { snapshot: BoothSnapshot; refreshing: boolean; onRefresh: () => void }) {
+export function WaitingScreen({ snapshot, refreshing, error, lastCheckedAt, onRefresh }: {
+  snapshot: BoothSnapshot
+  refreshing: boolean
+  error?: string | null
+  lastCheckedAt?: number | null
+  onRefresh: () => void
+}) {
   const [line, setLine] = useState(0)
   useEffect(() => {
     const timer = window.setInterval(() => setLine((value) => (value + 1) % WAITING_LINES.length), 5000)
@@ -180,6 +186,10 @@ export function WaitingScreen({ snapshot, refreshing, onRefresh }: { snapshot: B
         <h1>No event right now</h1>
         <p>{WAITING_LINES[line]}</p>
         <PrimaryButton onClick={onRefresh} disabled={refreshing}><Icon name="refresh" className={refreshing ? 'spin' : ''}/>{refreshing ? 'Checking…' : 'Check for event'}</PrimaryButton>
+        {lastCheckedAt != null && (
+          <div className="waiting-check">Last manual check at {new Date(lastCheckedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.</div>
+        )}
+        {error && <div className="waiting-error" role="alert">Could not check: {error}</div>}
         <div className="waiting-device"><span className="status-dot"/> {snapshot.device.name} is connected and checking automatically</div>
       </div>
     </ScreenShell>

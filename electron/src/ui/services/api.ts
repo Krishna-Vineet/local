@@ -143,7 +143,13 @@ export class HttpApi implements BoothApi {
   }
 
   bootstrap(installation: Installation) {
-    return this.request<PartnerBoothSnapshot>('/api/booth/bootstrap', { method: 'GET' }, installation).then(normalizeSnapshot)
+    // Manual "Check for event" must hit the server, not a cached bootstrap:
+    // a cached snapshot can keep a booth stuck on the waiting screen.
+    return this.request<PartnerBoothSnapshot>(
+      `/api/booth/bootstrap?nocache=${Date.now()}`,
+      { method: 'GET', cache: 'no-store' },
+      installation,
+    ).then(normalizeSnapshot)
   }
 
   heartbeat(installation: Installation, input: HeartbeatInput) {

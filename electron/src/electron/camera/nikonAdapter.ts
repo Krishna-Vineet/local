@@ -451,7 +451,7 @@ export class NikonAdapter extends EventEmitter {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`NikonAdapter command "${cmd}" timed out (${id})`))
-      }, cmd === 'init' ? 15_000 : cmd === 'capture' ? 12_000 : 5_000)
+      }, cmd === 'init' ? 15_000 : cmd === 'connect' || cmd === 'capture' ? 12_000 : 5_000)
 
       this.pending.set(id, {
         resolve: (data) => resolve(data as T),

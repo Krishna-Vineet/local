@@ -105,6 +105,7 @@ declare global {
           path: string | null
           shutterCount?: number
           durationMs: number
+          error?: string | null
         }>
         /** Trigger autofocus on connected camera */
         autoFocus(): Promise<{ ok: boolean }>

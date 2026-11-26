@@ -119,18 +119,49 @@ class CameraManager {
 
   async capture(): Promise<{ dataUrl: string | null; path: string | null; shutterCount?: number; error?: string }> {
     if (this.state.provider === 'nikon-sdk') {
+      // Nikon bodies (including the D5600) cannot reliably expose Live View and
+      // single-shot capture at the same time. Pause the preview for the shot,
+      // then resume it so the guest keeps a live viewfinder afterwards.
+      const resumeLiveView = this.state.liveView && this.state.connected
+      if (resumeLiveView) {
+        try {
+          await nikonAdapter.stopLiveView()
+          this.state.liveView = false
+        } catch (e: unknown) {
+          console.warn('[CameraManager] Could not pause Live View before capture:', e)
+        }
+      }
+
       try {
         const result = await nikonAdapter.capture()
         if (!result.captured) {
           return { dataUrl: null, path: null, error: 'Nikon capture failed (no image returned)' }
         }
+        if (!result.dataUrl) {
+          return {
+            dataUrl: null,
+            path: result.path,
+            error: 'The photo was saved on the camera but could not be transferred. Check the USB cable and memory card.',
+          }
+        }
         if (result.shutterCount && result.shutterCount > 0) {
           void setHardwareShutterCount(result.shutterCount)
         }
-        return { dataUrl: result.dataUrl ?? null, path: result.path, shutterCount: result.shutterCount }
+        return { dataUrl: result.dataUrl, path: result.path, shutterCount: result.shutterCount }
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e)
         return { dataUrl: null, path: null, error: msg }
+      } finally {
+        if (resumeLiveView) {
+          try {
+            await nikonAdapter.startLiveView()
+            this.state.liveView = true
+          } catch (e: unknown) {
+            this.state.liveView = false
+            this.state.error = `Live View could not resume after capture: ${e instanceof Error ? e.message : String(e)}`
+            console.warn('[CameraManager]', this.state.error)
+          }
+        }
       }
     }
 

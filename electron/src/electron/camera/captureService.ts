@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { cameraManager } from './cameraManager.js'
+import { liveViewService } from './liveViewService.js'
 
 export interface CaptureResult {
   success: boolean
@@ -39,6 +40,9 @@ class CaptureService {
     this.capturing = true
     const t0 = Date.now()
 
+    // Don't flood the SDK bridge with 24 live-view frame requests while it is
+    // trying to fire the shutter and read the 24MP JPEG back over USB.
+    liveViewService.setPaused(true)
     try {
       const result = await cameraManager.capture()
       const durationMs = Date.now() - t0
@@ -57,6 +61,7 @@ class CaptureService {
         durationMs,
       }
     } finally {
+      liveViewService.setPaused(false)
       this.capturing = false
     }
   }

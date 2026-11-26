@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BoothEvent, BoothSession, BoothTemplate, Orientation } from '../types'
 import { ScreenShell } from '../components/ScreenShell'
 import { BackButton, NextButton, Pill, PrimaryButton } from '../components/Controls'
@@ -77,7 +77,65 @@ export function TemplateScreen({ event, session, onSelect, onNext, onBack, secon
   const [size, setSize] = useState<string>('all')
   const [count, setCount] = useState<number | 'all'>('all')
   const [transitioning, setTransitioning] = useState(false)
-  const filtered = available.filter((item) => (size === 'all' || item.layout.printSize === size) && (count === 'all' || item.layout.slots === count))
+  const carouselRef = useRef<HTMLDivElement>(null)
+  const [scrollState, setScrollState] = useState({ left: false, right: false })
+  const filtered = useMemo(
+    () => available.filter((item) => (size === 'all' || item.layout.printSize === size) && (count === 'all' || item.layout.slots === count)),
+    [available, size, count],
+  )
+
+  const updateScrollState = useCallback(() => {
+    const element = carouselRef.current
+    if (!element) return
+    const maxScroll = element.scrollWidth - element.clientWidth
+    setScrollState({
+      left: element.scrollLeft > 2,
+      right: maxScroll > 2 && element.scrollLeft < maxScroll - 2,
+    })
+  }, [])
+
+  // The carousel must be the *only* horizontally scrollable element: if its
+  // width leaks into the parent, the Continue button is pushed past the edge
+  // of the kiosk screen. Keep the arrows in sync with its real scroll range.
+  useEffect(() => {
+    const element = carouselRef.current
+    if (!element) return
+    element.scrollTo({ left: 0 })
+    updateScrollState()
+    element.addEventListener('scroll', updateScrollState, { passive: true })
+    window.addEventListener('resize', updateScrollState)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateScrollState)
+    observer?.observe(element)
+    return () => {
+      element.removeEventListener('scroll', updateScrollState)
+      window.removeEventListener('resize', updateScrollState)
+      observer?.disconnect()
+    }
+  }, [filtered, updateScrollState])
+
+  // Kiosk visitors often only have a mouse wheel (or a vertical swipe on a
+  // touchscreen). Translate it into horizontal scrolling inside the carousel.
+  useEffect(() => {
+    const element = carouselRef.current
+    if (!element) return
+    const onWheel = (event: WheelEvent) => {
+      if (element.scrollWidth <= element.clientWidth) return
+      const delta = Math.abs(event.deltaY) > Math.abs(event.deltaX) ? event.deltaY : event.deltaX
+      if (!delta) return
+      event.preventDefault()
+      element.scrollLeft += delta
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [])
+
+  const scrollCarousel = (direction: -1 | 1) => {
+    const element = carouselRef.current
+    if (!element) return
+    const card = element.querySelector<HTMLElement>('.template-card')
+    const step = card ? card.getBoundingClientRect().width + 20 : element.clientWidth * 0.8
+    element.scrollBy({ left: direction * step, behavior: 'smooth' })
+  }
 
   const handleNext = () => {
     if (!session.template || transitioning) return
@@ -92,27 +150,39 @@ export function TemplateScreen({ event, session, onSelect, onNext, onBack, secon
         <div><span>Print size</span><button className={size === 'all' ? 'active' : ''} onClick={() => setSize('all')} disabled={transitioning}>All</button>{sizes.map((item) => <button key={item} className={size === item ? 'active' : ''} onClick={() => setSize(item)} disabled={transitioning}>{item}</button>)}</div>
         <div><span>Photos</span><button className={count === 'all' ? 'active' : ''} onClick={() => setCount('all')} disabled={transitioning}>All</button>{counts.map((item) => <button key={item} className={count === item ? 'active' : ''} onClick={() => setCount(item)} disabled={transitioning}>{item}</button>)}</div>
       </div>
-      <div className={`template-carousel ${transitioning ? 'is-transitioning' : ''}`}>
-        {filtered.map((item) => {
-          const selected = session.template?.id === item.id
-          const isLandscape = item.layout.orientation === 'landscape'
-          const price = templatePrice(item as any, event as any)
-          return (
-            <div
-              key={item.id}
-              role="button"
-              tabIndex={transitioning ? -1 : 0}
-              className={`template-card ${selected ? 'is-selected' : ''} ${isLandscape ? 'is-landscape' : ''} ${transitioning ? 'is-disabled' : ''}`}
-              onClick={() => { if (transitioning) return; sound.select(); onSelect(item) }}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { if (transitioning) return; sound.select(); onSelect(item) } }}
-            >
-              <div className="template-card-preview"><TemplateCanvas template={item}/>{selected && <span className="selected-badge"><Icon name="check"/>Selected</span>}</div>
-              <div className="template-card-copy"><div><h2>{item.name}</h2><p>{item.layout.label} · {item.category}</p></div><Pill tone="pink">{price === 0 ? 'Free' : `₹${price}`}</Pill></div>
-            </div>
-          )
-        })}
-        {filtered.length === 0 && <div className="empty-filter"><Icon name="image" size={38}/><h3>No templates in this combination</h3><p>Try another print size or photo count.</p></div>}
-        {transitioning && <div className="transition-overlay"><span><span className="loader" style={{ width: 16, height: 16, borderWidth: 2 }}/> Preparing next step…</span></div>}
+      <div className="template-carousel-wrap">
+        <div ref={carouselRef} className={`template-carousel ${transitioning ? 'is-transitioning' : ''}`}>
+          {filtered.map((item) => {
+            const selected = session.template?.id === item.id
+            const isLandscape = item.layout.orientation === 'landscape'
+            const price = templatePrice(item as any, event as any)
+            return (
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={transitioning ? -1 : 0}
+                className={`template-card ${selected ? 'is-selected' : ''} ${isLandscape ? 'is-landscape' : ''} ${transitioning ? 'is-disabled' : ''}`}
+                onClick={() => { if (transitioning) return; sound.select(); onSelect(item) }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { if (transitioning) return; sound.select(); onSelect(item) } }}
+              >
+                <div className="template-card-preview"><TemplateCanvas template={item}/>{selected && <span className="selected-badge"><Icon name="check"/>Selected</span>}</div>
+                <div className="template-card-copy"><div><h2>{item.name}</h2><p>{item.layout.label} · {item.category}</p></div><Pill tone="pink">{price === 0 ? 'Free' : `₹${price}`}</Pill></div>
+              </div>
+            )
+          })}
+          {filtered.length === 0 && <div className="empty-filter"><Icon name="image" size={38}/><h3>No templates in this combination</h3><p>Try another print size or photo count.</p></div>}
+          {transitioning && <div className="transition-overlay"><span><span className="loader" style={{ width: 16, height: 16, borderWidth: 2 }}/> Preparing next step…</span></div>}
+        </div>
+        {scrollState.left && !transitioning && (
+          <button type="button" className="carousel-nav carousel-nav--left" aria-label="Previous templates" onClick={() => scrollCarousel(-1)}>
+            <Icon name="arrow-left" size={20}/>
+          </button>
+        )}
+        {scrollState.right && !transitioning && (
+          <button type="button" className="carousel-nav carousel-nav--right" aria-label="More templates" onClick={() => scrollCarousel(1)}>
+            <Icon name="arrow-right" size={20}/>
+          </button>
+        )}
       </div>
       <div className="screen-actions"><BackButton onClick={onBack} disabled={transitioning}/><NextButton onClick={handleNext} disabled={!session.template || transitioning}>Choose this template</NextButton></div>
     </ScreenShell>

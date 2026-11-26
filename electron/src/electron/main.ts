@@ -59,7 +59,9 @@ export function logRuntime(...args: unknown[]): void {
   const line = `[${new Date().toISOString()}] ${args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ')}\n`
   try {
     fs.appendFileSync(getLogPath(), line)
-  } catch {}
+  } catch {
+    // Logging must never crash the app (e.g. userData is not writable yet).
+  }
   console.log(...args)
 }
 

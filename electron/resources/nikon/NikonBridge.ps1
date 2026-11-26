@@ -219,6 +219,10 @@ public static class NikonBridge {
     // NKMAID result codes
     const int kNkMAIDResult_NoError = 0;
     const int kNkMAIDResult_SessionFailure = 142; // Maid3d1.h
+    // The SDK reports this sentinel handle when the camera name is cached but
+    // the device itself is not actually available to the SDK (MTP/storage
+    // mode, another app holding it, or stale Windows USB enumeration).
+    const uint kNkMAIDInvalidDeviceId = uint.MaxValue;
 
 
     // ── State ──────────────────────────────────────────────────────────────
@@ -434,6 +438,12 @@ public static class NikonBridge {
         return Ok(id, sb.ToString());
     }
 
+    static bool IsSdkUsableDevice(NkMAIDDeviceInfo info) {
+        return info.Availability
+            && info.ID != kNkMAIDInvalidDeviceId
+            && !string.IsNullOrEmpty((info.Name ?? "").Trim('\0'));
+    }
+
     static string CmdConnect(int id, string line) {
         if (!sdkInitialized) return Err(id, "SDK not initialized");
         if (deviceConnected) return Ok(id, "{\"already\":true,\"name\":\"" + EscJson(connectedDeviceName) + "\"}");
@@ -449,18 +459,25 @@ public static class NikonBridge {
         bool hasRequestedId = line.IndexOf("\"deviceId\"", StringComparison.Ordinal) >= 0;
         NkMAIDDeviceInfo chosen = default(NkMAIDDeviceInfo);
         bool found = false;
+        string cachedNames = "";
         for (int i = 0; i < devices.Count; i++) {
             var info = devices[i];
-            if (info.Availability && (!hasRequestedId || info.ID == (uint)requestedId)) {
+            string name = (info.Name ?? "").Trim('\0');
+            if (devices.Count > 0 && cachedNames.Length > 0) cachedNames += ", ";
+            cachedNames += name;
+            if (IsSdkUsableDevice(info) && (!hasRequestedId || info.ID == (uint)requestedId)) {
                 chosen = info;
                 found = true;
                 break;
             }
         }
         if (!found) {
-            return Err(id, hasRequestedId
-                ? "Requested Nikon device ID is not available: " + requestedId
-                : "No available Nikon camera (all in use or powered off)");
+            if (hasRequestedId)
+                return Err(id, "Requested Nikon device ID is not available: " + requestedId);
+
+            if (devices.Count > 0)
+                return Err(id, "Nikon SDK sees " + cachedNames + " but the device handle is unavailable. Set the camera USB mode to PC Connect (not MTP/storage), close NX Tether / Camera Control Pro / Nikon Transfer / Windows Camera, unplug and replug USB, then retry.");
+            return Err(id, "No Nikon camera detected via USB");
         }
 
         int res = fnConnectDevice(chosen.ID, IntPtr.Zero);
@@ -469,7 +486,7 @@ public static class NikonBridge {
                 + " (camera=\"" + (chosen.Name ?? "").Trim('\0') + "\", id=" + chosen.ID
                 + ", productId=" + chosen.ulConnectedPID
                 + ", sdk=\"" + sdkDirectory + "\", ControlServiceLayer=" + sdkFileVersion
-                + "). Close NX Tether/Camera Control Pro/Nikon Transfer and other camera apps, then reconnect the camera by USB.";
+                + "). Set the camera USB mode to PC Connect (not MTP/storage), close NX Tether / Camera Control Pro / Nikon Transfer / Windows Camera, unplug and replug USB, then retry.";
             return Err(id, message);
         }
 
@@ -501,8 +518,10 @@ public static class NikonBridge {
     static string DescribeSdkResult(int code) {
         if (code == kNkMAIDResult_NoError) return "0 (NoError)";
         if (code == kNkMAIDResult_SessionFailure) return "142 (SessionFailure)";
-        // Result 179 is outside the published MAID standard/D5600 result range;
-        // preserve its numeric value without inventing a vendor-specific label.
+        // Result 179 is outside the published MAID standard/D5600 result range.
+        // It appears when the SDK is handed a stale/invalid device handle
+        // (camera in MTP/storage mode or already owned by another app).
+        if (code == 179) return "179 (device unavailable/busy; not a standard MAID result)";
         return code.ToString();
     }
 

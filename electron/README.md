@@ -18,6 +18,14 @@ hardware certification.
   trusted, firewalled LAN and do not port-forward it.
 - Windows spooler printing and CUPS-based printing paths where the host OS and printer driver support
   them. Verify the exact printer and camera rig before an event.
+
+### Nikon D5600 troubleshooting
+
+`ConnectDevice failed: 179` with `id=4294967295` / `productId=0` means the Nikon SDK sees a cached
+camera name but not a usable USB device handle. Set the camera's USB mode to **PC Connect** (not
+MTP/storage), close NX Tether / Camera Control Pro / Nikon Transfer / Windows Camera, unplug and
+replug the USB cable, then press **Retry camera**. If Windows still lists the camera under
+*Portable Devices* as mass storage, remove that device in Device Manager and re-enumerate it.
 - Cloudinary-backed photo delivery is implemented in the backend services; Electron's offline queue
   and local cache remain client-side session mechanisms.
 

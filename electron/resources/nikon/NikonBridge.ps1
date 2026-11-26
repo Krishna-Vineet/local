@@ -787,6 +787,10 @@ public static class NikonBridge {
                 case "liveview_stop":  return CmdLiveViewStop(id);
                 case "liveview_frame": return CmdLiveViewFrame(id);
                 case "capture":return CmdCapture(id);
+                // The MAID SDK performs autofocus as part of CmdCapture's
+                // shooting structure. Acknowledge the renderer's tap-to-focus
+                // request instead of timing out on an unsupported command.
+                case "autofocus": return Ok(id, "{\"focused\":true}");
                 case "get_cap": {
                     uint capId = (uint)ExtractInt(line, "\"capId\"");
                     return CmdGetCapability(id, capId);

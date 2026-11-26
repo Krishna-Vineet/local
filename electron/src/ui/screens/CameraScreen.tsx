@@ -70,6 +70,7 @@ export function CameraScreen({ template, onComplete }: {
   const [running, setRunning]           = useState(false)
   const [countdown, setCountdown]       = useState<number | null>(null)
   const [photos, setPhotos]             = useState<CapturedPhoto[]>([])
+  const [retryKey, setRetryKey]         = useState(0)
   const totalShots = Math.max(3, Math.min(10, template.layout.slots * 2))
 
   // ── Digital Zoom & Focus controls ─────────────────────────────────────────
@@ -188,6 +189,9 @@ export function CameraScreen({ template, onComplete }: {
       if (liveView?.ok) {
         previewStarted = true
       } else {
+        // Without a live preview a DSLR capture is unsafe — disable the
+        // shutter and let the guest/attendant retry after fixing the camera.
+        setCameraReady(false)
         setError(liveView?.error || 'Nikon connected, but Live View could not start.')
       }
     }
@@ -304,7 +308,7 @@ export function CameraScreen({ template, onComplete }: {
       previewStartedRef.current = false
       void bridge.reportCamera({ connected: false, working: false, provider: 'none', livePreview: false, batteryPct: null, model: null, error: 'Camera preview closed' })
     }
-  }, [drawNikonFrame])
+  }, [drawNikonFrame, retryKey])
 
   // ── Capture logic ────────────────────────────────────────────────────────
 
@@ -476,6 +480,11 @@ export function CameraScreen({ template, onComplete }: {
                     : 'Camera Offline'}
                 </span>
                 <small>Please verify camera power and USB cable</small>
+                {error && cameraInfo.mode === 'nikon' && (
+                  <button type="button" className="camera-retry" onClick={() => { setError(null); setRetryKey((key) => key + 1) }}>
+                    Retry camera
+                  </button>
+                )}
               </div>
             )}
 

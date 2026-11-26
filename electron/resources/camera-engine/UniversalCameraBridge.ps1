@@ -187,6 +187,21 @@ public static class UniversalCameraHost {
         return Ok(id, sb.ToString());
     }
 
+    public static string Capabilities(int id) {
+        if (!_initialized || _selectedDevice == null)
+            return Err(id, "Camera not connected");
+
+        bool haveLiveView = false;
+        bool isBusy = true;
+        string provider = _selectedDevice.GetType().Name;
+        try { haveLiveView = _selectedDevice.HaveLiveView; } catch {}
+        try { isBusy = _selectedDevice.IsBusy; } catch {}
+
+        return Ok(id, "{\"haveLiveView\":" + (haveLiveView ? "true" : "false")
+            + ",\"isBusy\":" + (isBusy ? "true" : "false")
+            + ",\"provider\":\"" + EscJson(provider) + "\"}");
+    }
+
     public static string StartLiveView(int id) {
         if (_selectedDevice == null || !_selectedDevice.IsConnected)
             return Err(id, "Camera not connected");
@@ -454,6 +469,7 @@ public static class UniversalCameraHost {
             case "connect":         return Connect(id);
             case "disconnect":      return Disconnect(id);
             case "status":          return Status(id);
+            case "capabilities":    return Capabilities(id);
             case "liveview_start":  return StartLiveView(id);
             case "liveview_stop":   return StopLiveView(id);
             case "liveview_frame":  return GetLiveViewFrame(id);

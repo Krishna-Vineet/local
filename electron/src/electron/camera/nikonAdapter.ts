@@ -78,6 +78,8 @@ export class NikonAdapter extends EventEmitter {
   private _destroyed = false
   /** Configured on Mac Electron to control a Windows USB host over the LAN. */
   private remoteBaseUrl: string | null = null
+  /** Universal bridge uses MTP/WIA for some bodies and cannot do Nikon Live View. */
+  private usingUniversalBridge = false
   private lineBuffer = ''
   /** Poll interval handle for device-list watching (when no camera connected) */
   private watchTimer: ReturnType<typeof setInterval> | null = null
@@ -94,6 +96,7 @@ export class NikonAdapter extends EventEmitter {
         throw new Error('Set HAPPYPIX_NIKON_BRIDGE_HOST or HAPPYPIX_NIKON_BRIDGE_URL to the Windows camera host.')
       }
       this.remoteBaseUrl = remoteBase
+      this.usingUniversalBridge = false
       this._destroyed = false
       this._ready = true
       this._knownDeviceIds.clear()
@@ -104,6 +107,7 @@ export class NikonAdapter extends EventEmitter {
 
     this.remoteBaseUrl = null
     const { scriptPath, isUniversal } = this._resolveScript()
+    this.usingUniversalBridge = isUniversal
 
     const sysRoot = process.env.SystemRoot || 'C:\\Windows'
     const ps32 = path.join(sysRoot, 'SysWOW64', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -246,7 +250,25 @@ export class NikonAdapter extends EventEmitter {
       await this._remoteJson('/api/camera/liveview', { method: 'POST' })
       return
     }
-    await this._send('liveview_start')
+
+    // The universal bridge falls back to Windows MTP for bodies such as the
+    // D5600. Its Live View call then throws a NullReference and can even fire
+    // a stray shutter. Refuse it up front with an actionable message.
+    if (this.usingUniversalBridge) {
+      const caps = await this._send<{ haveLiveView?: boolean; isBusy?: boolean }>('capabilities').catch(() => null)
+      if (caps?.haveLiveView === false) {
+        throw new Error('Camera is connected in Windows MTP mode. Set the Nikon USB mode to PC Connect (not MTP), close other camera apps, then restart the booth app.')
+      }
+    }
+    try {
+      await this._send('liveview_start')
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (/object reference not set|nullreference/i.test(message)) {
+        throw new Error('Nikon Live View is not available through the Windows MTP driver. Set the camera USB mode to PC Connect and restart the booth app.')
+      }
+      throw err
+    }
   }
 
   async stopLiveView(): Promise<void> {
@@ -285,7 +307,16 @@ export class NikonAdapter extends EventEmitter {
       if (!result.success || typeof result.dataUrl !== 'string') return { captured: false, path: null }
       return { captured: true, path: typeof result.path === 'string' ? result.path : null, dataUrl: result.dataUrl, shutterCount: result.shutterCount }
     }
-    const r = await this._send<{ captured: boolean; path: string; status: number; shutterCount?: number }>('capture')
+    let r: { captured: boolean; path: string; status: number; shutterCount?: number }
+    try {
+      r = await this._send<{ captured: boolean; path: string; status: number; shutterCount?: number }>('capture')
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      if (/MTP device busy/i.test(message)) {
+        throw new Error('Windows MTP has locked the camera. Set the Nikon USB mode to PC Connect (not MTP), close other camera apps, then retry.')
+      }
+      throw err
+    }
     if (!r.captured || !r.path) {
       return { captured: false, path: null }
     }
@@ -340,7 +371,13 @@ export class NikonAdapter extends EventEmitter {
   private _resolveScript(): { scriptPath: string; isUniversal: boolean } {
     const appDir = typeof app?.getAppPath === 'function' ? app.getAppPath() : process.cwd()
 
-    // 1. Universal Camera Engine (supports all Nikon D-series D3xxx/D5xxx/D7xxx/D8xx + Canon)
+    const sdkCandidates = [
+      app.isPackaged
+        ? path.join(process.resourcesPath, 'resources', 'nikon', 'NikonBridge.ps1')
+        : path.join(appDir, 'resources', 'nikon', 'NikonBridge.ps1'),
+      path.resolve(process.cwd(), 'resources', 'nikon', 'NikonBridge.ps1'),
+      path.resolve(process.cwd(), 'electron', 'resources', 'nikon', 'NikonBridge.ps1'),
+    ]
     const universalCandidates = [
       app.isPackaged
         ? path.join(process.resourcesPath, 'resources', 'camera-engine', 'UniversalCameraBridge.ps1')
@@ -349,31 +386,24 @@ export class NikonAdapter extends EventEmitter {
       path.resolve(process.cwd(), 'electron', 'resources', 'camera-engine', 'UniversalCameraBridge.ps1'),
     ]
 
-    for (const cand of universalCandidates) {
-      if (fs.existsSync(cand)) {
-        return { scriptPath: cand, isUniversal: true }
-      }
-    }
+    // The bundled Nikon Remote SDK is the only path that gives D5600 Live View
+    // and SDK capture. The universal engine can fall back to Windows MTP,
+    // which cannot do either. Keep it as an explicit opt-in/fallback.
+    const preferUniversal = process.env.HAPPYPIX_CAMERA_ENGINE?.toLowerCase() === 'universal'
+    const ordered = preferUniversal
+      ? [...universalCandidates.map((p) => ({ path: p, universal: true })), ...sdkCandidates.map((p) => ({ path: p, universal: false }))]
+      : [...sdkCandidates.map((p) => ({ path: p, universal: false })), ...universalCandidates.map((p) => ({ path: p, universal: true }))]
 
-    // 2. Fallback to Nikon Remote SDK
-    const fallbackCandidates = [
-      app.isPackaged
-        ? path.join(process.resourcesPath, 'resources', 'nikon', 'NikonBridge.ps1')
-        : path.join(appDir, 'resources', 'nikon', 'NikonBridge.ps1'),
-      path.resolve(process.cwd(), 'resources', 'nikon', 'NikonBridge.ps1'),
-      path.resolve(process.cwd(), 'electron', 'resources', 'nikon', 'NikonBridge.ps1'),
-    ]
-
-    for (const cand of fallbackCandidates) {
-      if (fs.existsSync(cand)) {
-        return { scriptPath: cand, isUniversal: false }
+    for (const candidate of ordered) {
+      if (fs.existsSync(candidate.path)) {
+        return { scriptPath: candidate.path, isUniversal: candidate.universal }
       }
     }
 
     const defaultBase = app.isPackaged
-      ? path.join(process.resourcesPath, 'resources', 'camera-engine')
-      : path.join(appDir, 'resources', 'camera-engine')
-    return { scriptPath: path.join(defaultBase, 'UniversalCameraBridge.ps1'), isUniversal: true }
+      ? path.join(process.resourcesPath, 'resources', 'nikon')
+      : path.join(appDir, 'resources', 'nikon')
+    return { scriptPath: path.join(defaultBase, 'NikonBridge.ps1'), isUniversal: false }
   }
 
   private _resolveRemoteBaseUrl(): string | null {

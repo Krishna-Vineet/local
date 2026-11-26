@@ -71,6 +71,7 @@ export function CameraScreen({ template, onComplete }: {
   const [countdown, setCountdown]       = useState<number | null>(null)
   const [photos, setPhotos]             = useState<CapturedPhoto[]>([])
   const [retryKey, setRetryKey]         = useState(0)
+  const [useWebcam, setUseWebcam]       = useState(false)
   const totalShots = Math.max(3, Math.min(10, template.layout.slots * 2))
 
   // ── Digital Zoom & Focus controls ─────────────────────────────────────────
@@ -197,8 +198,10 @@ export function CameraScreen({ template, onComplete }: {
     }
 
     async function connect() {
-      // ── 1. Try Nikon SDK ────────────────────────────────────────────────
-      if (window.booth?.nikon) {
+      // ── 1. Nikon SDK is the primary (and sticky) camera source ──────────
+      // Never silently switch to a webcam when a Nikon bridge exists: a failed
+      // Live View or a busy USB port must stay reported against the D5600.
+      if (!useWebcam && window.booth?.nikon) {
         const st = await window.booth.nikon.getStatus().catch(() => null)
         if (!isCurrent()) return
 
@@ -216,8 +219,14 @@ export function CameraScreen({ template, onComplete }: {
           return
         }
 
-        // Not connected yet — try connecting once.
-        const connectResult = await window.booth.nikon.connect().catch(() => null)
+        // Not connected yet — try connecting once, then stay on this source.
+        const connectResult = await window.booth.nikon.connect().catch((reason) => ({
+          ok: false,
+          connected: false,
+          name: undefined,
+          id: undefined,
+          error: reason instanceof Error ? reason.message : String(reason),
+        }))
         if (!isCurrent()) return
         if (connectResult?.ok && connectResult.connected) {
           const newSt = await window.booth.nikon.getStatus().catch(() => null)
@@ -233,6 +242,23 @@ export function CameraScreen({ template, onComplete }: {
           )
           return
         }
+
+        const message = connectResult?.error || st?.error || 'Nikon camera could not be opened.'
+        const model = st?.model || connectResult?.name || null
+        setCameraInfo({ mode: 'nikon', label: model ? `${model} (Nikon SDK)` : 'Nikon Camera (SDK)', battery: null })
+        setHasLiveStream(false)
+        setCameraReady(false)
+        setError(message)
+        await bridge.reportCamera({
+          connected: false,
+          working: false,
+          provider: 'nikon-sdk',
+          livePreview: false,
+          batteryPct: null,
+          model,
+          error: message,
+        })
+        return
       }
 
       // ── 2. Try Canon CCAPI (Wi-Fi) ──────────────────────────────────────
@@ -308,7 +334,7 @@ export function CameraScreen({ template, onComplete }: {
       previewStartedRef.current = false
       void bridge.reportCamera({ connected: false, working: false, provider: 'none', livePreview: false, batteryPct: null, model: null, error: 'Camera preview closed' })
     }
-  }, [drawNikonFrame, retryKey])
+  }, [drawNikonFrame, retryKey, useWebcam])
 
   // ── Capture logic ────────────────────────────────────────────────────────
 
@@ -475,15 +501,30 @@ export function CameraScreen({ template, onComplete }: {
               <div className="camera-fallback">
                 <Icon name="camera" size={52}/>
                 <span>
-                  {cameraInfo.mode === 'nikon'
-                    ? 'Connecting camera stream…'
-                    : 'Camera Offline'}
+                  {error
+                    ? 'Camera needs attention'
+                    : cameraInfo.mode === 'nikon'
+                      ? 'Connecting camera stream…'
+                      : 'Camera Offline'}
                 </span>
-                <small>Please verify camera power and USB cable</small>
+                <small>{error || 'Please verify camera power and USB cable'}</small>
                 {error && cameraInfo.mode === 'nikon' && (
-                  <button type="button" className="camera-retry" onClick={() => { setError(null); setRetryKey((key) => key + 1) }}>
-                    Retry camera
-                  </button>
+                  <div className="camera-fallback-actions">
+                    <button
+                      type="button"
+                      className="camera-retry"
+                      onClick={() => { setUseWebcam(false); setError(null); setRetryKey((key) => key + 1) }}
+                    >
+                      Retry camera
+                    </button>
+                    <button
+                      type="button"
+                      className="camera-retry camera-retry--ghost"
+                      onClick={() => { setUseWebcam(true); setError(null); setRetryKey((key) => key + 1) }}
+                    >
+                      Use webcam instead
+                    </button>
+                  </div>
                 )}
               </div>
             )}

@@ -52,6 +52,11 @@ SDK. Download the **D5600 Remote SDK** from Nikon's SDK download service, extrac
 `.config` files. Restart the booth app and confirm the log says `D5600 profile=yes`. NX Studio only
 installs camera drivers; it does not replace this SDK package.
 
+Do not substitute Nikon's **Type0016 Module SDK** (`Type0016.md3`, `NkdPTP.dll`, `NkRoyalmile.dll`,
+`dnssd.dll`) for the Remote SDK. It also lists D5600 support, but it exports `MAIDEntryPoint` for a
+separate MAID client; it has no `ControlServiceLayer.dll`, so pointing
+`HAPPYPIX_NIKON_SDK_DIR` at that folder cannot boot this app's bridge.
+
 Other notes:
 
 - Cloudinary-backed photo delivery is implemented in the backend services; Electron's offline queue

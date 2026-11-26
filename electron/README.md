@@ -30,8 +30,9 @@ usable USB handle. The bridge now re-enumerates for a few seconds before failing
 - a memory card is inserted and the camera is awake (not auto-powered-off),
 - the cable is a **data** cable (UC-E20 or equivalent), not charge-only,
 - no other app (NX Tether, Camera Control Pro, Nikon Transfer, Windows Camera) has it open,
-- Windows Device Manager lists it as a **D5600 WPD / camera** device (WPD is normal); a WinUSB/Zadig
-  driver will prevent the Nikon SDK from opening it,
+- Windows Device Manager lists the D5600 under **Portable devices / WPD** with Microsoft drivers. A
+  `winusb.sys` entry is normal inside that Microsoft MTP stack; the bad case is a separate
+  *Universal Serial Bus devices / WinUSB Device* entry installed by Zadig,
 - the Windows Image Acquisition service (`stisvc`) is running.
 
 Then unplug/replug USB and press **Retry camera**. If the device is missing or has a driver warning,

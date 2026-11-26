@@ -182,12 +182,16 @@ export class NikonAdapter extends EventEmitter {
 
     // Initialize SDK and record which native package was actually loaded; this
     // is especially useful when a camera-specific Nikon SDK is selected by env.
-    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number }>('init')
+    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number; hasD5600Profile?: boolean }>('init')
     logNikon(
       `[NikonAdapter] SDK loaded from ${sdk.sdkDir ?? 'default resources'} ` +
       `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process, ` +
-      `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK)`,
+      `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK, ` +
+      `D5600 profile=${sdk.hasD5600Profile === true ? 'yes' : 'no'})`,
     )
+    if (sdk.hasD5600Profile === false) {
+      logNikon('[NikonAdapter] Warning: the selected Nikon SDK package has no D5600 profile. Use the legacy D5600 Remote SDK package and set HAPPYPIX_NIKON_SDK_DIR to its BinaryFile directory.')
+    }
     // Establish the baseline before polling. Without it, a camera already
     // present at startup is reported as newly added after the first poll and
     // can trigger a second ConnectDevice call while initial auto-connect runs.

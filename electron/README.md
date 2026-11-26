@@ -43,7 +43,14 @@ persists, send the whole `Detected:` line: `id=4294967295` is a stale SDK handle
 with `available=false` points to a camera/driver session that is still busy. The bridge now uses the
 device list returned by `InitializeSDK` as its primary source, because `EnumDevices` can report the
 cached D5600 model with that sentinel handle instead of the live USB handle. If both lists show the
-sentinel, verify that Nikon's own NX Tether can connect to the camera on the same PC and cable.
+sentinel, check the startup log line: `D5600 profile=yes|no`.
+
+The checked-in SDK profiles are the unified Z-series set and have **no D5600 profile**. Nikon's
+2026 unified Remote Module SDK v2 covers Z-series bodies; D5600 uses the older body-specific Remote
+SDK. Download the **D5600 Remote SDK** from Nikon's SDK download service, extract it, and set
+`HAPPYPIX_NIKON_SDK_DIR` to the extracted folder containing `ControlServiceLayer.dll` and the three
+`.config` files. Restart the booth app and confirm the log says `D5600 profile=yes`. NX Studio only
+installs camera drivers; it does not replace this SDK package.
 
 Other notes:
 

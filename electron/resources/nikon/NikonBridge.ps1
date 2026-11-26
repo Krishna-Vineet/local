@@ -410,7 +410,8 @@ public static class NikonBridge {
         return Ok(id, "{\"initialized\":true,\"sdkDir\":\"" + EscJson(sdkDirectory)
             + "\",\"sdkVersion\":\"" + EscJson(sdkFileVersion)
             + "\",\"processBits\":" + (IntPtr.Size * 8)
-            + ",\"initialDeviceCount\":" + initialDevices.Count + "}");
+            + ",\"initialDeviceCount\":" + initialDevices.Count
+            + ",\"hasD5600Profile\":" + (HasD5600Profile() ? "true" : "false") + "}");
     }
 
     static int ParseDeviceList(IntPtr list, out List<NkMAIDDeviceInfo> devices) {
@@ -426,6 +427,25 @@ public static class NikonBridge {
             }
         }
         return kNkMAIDResult_NoError;
+    }
+
+    static bool HasD5600Profile() {
+        // A placeholder D5600 entry with an invalid handle is typical when the
+        // selected SDK package is the unified Z-series profile set, which has
+        // no D5600 model profile. Never fail init on this: it is a hint only.
+        string[] candidates = {
+            Path.Combine(sdkDirectory, "MaidLayer.config"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Nikon\\NXTether\\MaidLayer.config")
+        };
+        for (int i = 0; i < candidates.Length; i++) {
+            try {
+                if (File.Exists(candidates[i]) &&
+                    File.ReadAllText(candidates[i]).IndexOf("D5600", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            } catch { }
+        }
+        return false;
     }
 
     static void AddUniqueDevice(List<NkMAIDDeviceInfo> target, NkMAIDDeviceInfo info) {

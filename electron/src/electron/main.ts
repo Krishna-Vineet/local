@@ -33,7 +33,14 @@ import {
 import { cameraManager } from './camera/cameraManager.js'
 import { liveViewService } from './camera/liveViewService.js'
 import { registerCameraIpc } from './camera/cameraIpc.js'
-import { autoUpdater } from 'electron-updater'
+import updater from 'electron-updater'
+
+// `electron-updater` is CommonJS: Node's ESM loader cannot resolve its named
+// `autoUpdater` export, so read it off the default export instead. Keep the
+// lookup lazy — the getter constructs the platform updater on first access.
+function getAutoUpdater(): typeof updater.autoUpdater {
+  return updater.autoUpdater
+}
 
 // Prevent Chromium GPU cache Access Denied (0x5) & STATUS_BREAKPOINT crashes on Windows 11
 app.commandLine.appendSwitch('no-sandbox')
@@ -152,7 +159,7 @@ function registerIpc(): void {
   ipcMain.handle('booth:check-for-updates', async () => {
     if (!isDev() && app.isPackaged) {
       try {
-        const result = await autoUpdater.checkForUpdates()
+        const result = await getAutoUpdater().checkForUpdates()
         return { success: true, updateInfo: result?.updateInfo || null }
       } catch (err: any) {
         return { success: false, error: err?.message || String(err) }
@@ -179,6 +186,7 @@ app.whenReady().then(() => {
   // Auto-updater check (Issue #12)
   if (!isDev() && app.isPackaged) {
     try {
+      const autoUpdater = getAutoUpdater()
       autoUpdater.logger = {
         info: (...args: unknown[]) => logRuntime('[autoUpdater:info]', ...args),
         warn: (...args: unknown[]) => logRuntime('[autoUpdater:warn]', ...args),

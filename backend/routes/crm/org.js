@@ -197,6 +197,21 @@ async function planFor(req) {
   return planSummary(req.organization, subscription);
 }
 
+const GIGABYTE = 1024 * 1024 * 1024;
+
+/**
+ * Storage fields used by both the dashboard warnings and the CRM payload.
+ * Keeping the names in one place avoids sending undefined shorthand properties
+ * when the local variables are named differently.
+ */
+export function dashboardStorageUsage(organization, plan) {
+  const storageBytesUsed = Number(organization?.storageBytesUsed) || 0;
+  const storageLimitBytes = Number(plan?.storageLimitBytes) || 5 * GIGABYTE;
+  const storageLimitGB = Number(plan?.storageLimitGB) || 5;
+  const storageGBUsed = Number((storageBytesUsed / GIGABYTE).toFixed(2));
+  return { storageBytesUsed, storageLimitBytes, storageLimitGB, storageGBUsed };
+}
+
 async function devicesFor(organizationId) {
   return Device.find({ organizationId }).sort({ createdAt: -1 });
 }
@@ -291,20 +306,19 @@ router.get('/dashboard', requirePerm(PERMS.ORG_DASHBOARD_VIEW), asyncRoute(async
   }
 
   // Cloud Storage Tracking & Warnings (Issue #10)
-  const storageUsedBytes = Number(req.organization.storageBytesUsed) || 0;
-  const storageLimitBytes = plan.storageLimitBytes || (5 * 1024 * 1024 * 1024);
-  const storageLimitGB = plan.storageLimitGB || 5;
-  const storageUsedGB = Number((storageUsedBytes / (1024 * 1024 * 1024)).toFixed(2));
-  if (storageUsedBytes >= storageLimitBytes) {
+  const {
+    storageBytesUsed, storageLimitBytes, storageLimitGB, storageGBUsed,
+  } = dashboardStorageUsage(req.organization, plan);
+  if (storageBytesUsed >= storageLimitBytes) {
     warnings.push({
       kind: 'storage_limit',
-      text: `Cloud storage limit reached (${storageUsedGB} GB / ${storageLimitGB} GB). Upgrade storage to continue storing photos.`,
+      text: `Cloud storage limit reached (${storageGBUsed} GB / ${storageLimitGB} GB). Upgrade storage to continue storing photos.`,
       tone: 'danger',
     });
-  } else if (storageUsedBytes >= storageLimitBytes * 0.85) {
+  } else if (storageBytesUsed >= storageLimitBytes * 0.85) {
     warnings.push({
       kind: 'storage_warning',
-      text: `Cloud storage nearing limit (${storageUsedGB} GB / ${storageLimitGB} GB used).`,
+      text: `Cloud storage nearing limit (${storageGBUsed} GB / ${storageLimitGB} GB used).`,
       tone: 'warn',
     });
   }

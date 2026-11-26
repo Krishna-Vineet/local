@@ -476,7 +476,7 @@ public static class NikonBridge {
                 return Err(id, "Requested Nikon device ID is not available: " + requestedId);
 
             if (devices.Count > 0)
-                return Err(id, "Nikon SDK sees " + cachedNames + " but the device handle is unavailable. Set the camera USB mode to PC Connect (not MTP/storage), close NX Tether / Camera Control Pro / Nikon Transfer / Windows Camera, unplug and replug USB, then retry.");
+                return Err(id, "Nikon SDK sees " + cachedNames + " but the device handle is unavailable. Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.");
             return Err(id, "No Nikon camera detected via USB");
         }
 
@@ -486,7 +486,7 @@ public static class NikonBridge {
                 + " (camera=\"" + (chosen.Name ?? "").Trim('\0') + "\", id=" + chosen.ID
                 + ", productId=" + chosen.ulConnectedPID
                 + ", sdk=\"" + sdkDirectory + "\", ControlServiceLayer=" + sdkFileVersion
-                + "). Set the camera USB mode to PC Connect (not MTP/storage), close NX Tether / Camera Control Pro / Nikon Transfer / Windows Camera, unplug and replug USB, then retry.";
+                + "). Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.";
             return Err(id, message);
         }
 

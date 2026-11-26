@@ -257,7 +257,7 @@ export class NikonAdapter extends EventEmitter {
     if (this.usingUniversalBridge) {
       const caps = await this._send<{ haveLiveView?: boolean; isBusy?: boolean }>('capabilities').catch(() => null)
       if (caps?.haveLiveView === false) {
-        throw new Error('Camera is connected in Windows MTP mode. Set the Nikon USB mode to PC Connect (not MTP), close other camera apps, then restart the booth app.')
+        throw new Error('Camera is connected in Windows MTP mode. Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, then restart the booth app.')
       }
     }
     try {
@@ -265,7 +265,7 @@ export class NikonAdapter extends EventEmitter {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       if (/object reference not set|nullreference/i.test(message)) {
-        throw new Error('Nikon Live View is not available through the Windows MTP driver. Set the camera USB mode to PC Connect and restart the booth app.')
+        throw new Error('Nikon Live View is not available through the Windows MTP driver. Turn camera Wi-Fi/Bluetooth off, use a data USB cable, and restart the booth app.')
       }
       throw err
     }
@@ -313,7 +313,7 @@ export class NikonAdapter extends EventEmitter {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       if (/MTP device busy/i.test(message)) {
-        throw new Error('Windows MTP has locked the camera. Set the Nikon USB mode to PC Connect (not MTP), close other camera apps, then retry.')
+        throw new Error('Windows MTP has locked the camera. Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, then retry.')
       }
       throw err
     }

@@ -22,10 +22,16 @@ hardware certification.
 ### Nikon D5600 troubleshooting
 
 `ConnectDevice failed: 179` with `id=4294967295` / `productId=0` means the Nikon SDK sees a cached
-camera name but not a usable USB device handle. Set the camera's USB mode to **PC Connect** (not
-MTP/storage), close NX Tether / Camera Control Pro / Nikon Transfer / Windows Camera, unplug and
-replug the USB cable, then press **Retry camera**. If Windows still lists the camera under
-*Portable Devices* as mass storage, remove that device in Device Manager and re-enumerate it.
+camera name but not a usable USB device handle. The D5600 has no separate USB-mode menu, so check:
+
+- camera Wi-Fi and Bluetooth are **off** (SnapBridge can block USB),
+- a memory card is inserted and the camera is awake (not auto-powered-off),
+- the cable is a **data** cable (UC-E20 or equivalent), not charge-only,
+- no other app (NX Tether, Camera Control Pro, Nikon Transfer, Windows Camera) has it open,
+- Windows Device Manager lists it under **Cameras / Imaging devices**, not as a removable drive.
+
+Then unplug/replug USB and press **Retry camera**. If it still appears as mass storage under
+*Portable Devices*, remove that device entry in Device Manager and re-enumerate it.
 - Cloudinary-backed photo delivery is implemented in the backend services; Electron's offline queue
   and local cache remain client-side session mechanisms.
 

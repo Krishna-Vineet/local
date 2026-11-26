@@ -165,10 +165,11 @@ export class NikonAdapter extends EventEmitter {
 
     // Initialize SDK and record which native package was actually loaded; this
     // is especially useful when a camera-specific Nikon SDK is selected by env.
-    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number }>('init')
+    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number }>('init')
     console.info(
       `[NikonAdapter] SDK loaded from ${sdk.sdkDir ?? 'default resources'} ` +
-      `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process)`,
+      `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process, ` +
+      `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK)`,
     )
     // Establish the baseline before polling. Without it, a camera already
     // present at startup is reported as newly added after the first poll and

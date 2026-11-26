@@ -235,6 +235,10 @@ public static class NikonBridge {
     static uint connectedDeviceId = 0;
     static string connectedDeviceName = "";
     static bool liveViewActive = false;
+    // InitializeSDK returns the authoritative device list. EnumDevices can
+    // return a cached model entry with the uint.MaxValue sentinel handle, so
+    // keep the initial list as the primary source for CmdConnect.
+    static List<NkMAIDDeviceInfo> initialDevices = new List<NkMAIDDeviceInfo>();
 
     // Captured live-view frame (latest JPEG bytes, base64 encoded)
     static string latestLVFrameB64 = "";
@@ -369,42 +373,84 @@ public static class NikonBridge {
         callbackBlock = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NkMAIDCSCallback)));
         Marshal.StructureToPtr(cb, callbackBlock, false);
 
-        // This API takes the callback block itself and NULL for its optional
-        // device/capability outputs. Enumeration is a separate EnumDevices call.
-        int res = fnInitializeSDK(
-            Marshal.GetFunctionPointerForDelegate(allocDelegate),
-            Marshal.GetFunctionPointerForDelegate(freeDelegate),
-            callbackBlock,
-            IntPtr.Zero,
-            IntPtr.Zero);
+        // InitializeSDK also enumerates attached cameras. Keep its device list:
+        // the later EnumDevices call can expose a cached model entry with a
+        // uint.MaxValue handle instead of the real USB handle.
+        IntPtr initDevicesOut = Marshal.AllocHGlobal(IntPtr.Size);
+        IntPtr initList = IntPtr.Zero;
+        int res;
+        try {
+            Marshal.WriteIntPtr(initDevicesOut, IntPtr.Zero);
+            res = fnInitializeSDK(
+                Marshal.GetFunctionPointerForDelegate(allocDelegate),
+                Marshal.GetFunctionPointerForDelegate(freeDelegate),
+                callbackBlock,
+                initDevicesOut,
+                IntPtr.Zero);
+            if (res == kNkMAIDResult_NoError) initList = Marshal.ReadIntPtr(initDevicesOut);
+        } finally {
+            Marshal.FreeHGlobal(initDevicesOut);
+        }
 
         if (res != kNkMAIDResult_NoError) {
             if (callbackBlock != IntPtr.Zero) { Marshal.FreeHGlobal(callbackBlock); callbackBlock = IntPtr.Zero; }
             return Err(id, "InitializeSDK failed: " + DescribeSdkResult(res));
         }
 
+        // The SDK allocates this list with our callback allocator. Do not free
+        // it here; FreeSDK owns its lifetime. Copy the values into managed memory.
+        initialDevices.Clear();
+        if (initList != IntPtr.Zero) {
+            List<NkMAIDDeviceInfo> parsed;
+            ParseDeviceList(initList, out parsed);
+            initialDevices.AddRange(parsed);
+        }
+
         sdkInitialized = true;
         return Ok(id, "{\"initialized\":true,\"sdkDir\":\"" + EscJson(sdkDirectory)
             + "\",\"sdkVersion\":\"" + EscJson(sdkFileVersion)
-            + "\",\"processBits\":" + (IntPtr.Size * 8) + "}");
+            + "\",\"processBits\":" + (IntPtr.Size * 8)
+            + ",\"initialDeviceCount\":" + initialDevices.Count + "}");
+    }
+
+    static int ParseDeviceList(IntPtr list, out List<NkMAIDDeviceInfo> devices) {
+        devices = new List<NkMAIDDeviceInfo>();
+        if (list == IntPtr.Zero) return kNkMAIDResult_NoError;
+        var enumDevs = (NkMAIDEnumDevices)Marshal.PtrToStructure(list, typeof(NkMAIDEnumDevices));
+        int count = Math.Min((int)enumDevs.ulElements, 128);
+        int devSize = Marshal.SizeOf(typeof(NkMAIDDeviceInfo));
+        if (count > 0 && enumDevs.pDeviceData != IntPtr.Zero) {
+            for (int i = 0; i < count; i++) {
+                IntPtr item = new IntPtr(enumDevs.pDeviceData.ToInt64() + (long)i * devSize);
+                devices.Add((NkMAIDDeviceInfo)Marshal.PtrToStructure(item, typeof(NkMAIDDeviceInfo)));
+            }
+        }
+        return kNkMAIDResult_NoError;
+    }
+
+    static void AddUniqueDevice(List<NkMAIDDeviceInfo> target, NkMAIDDeviceInfo info) {
+        string name = (info.Name ?? "").Trim('\0');
+        for (int i = 0; i < target.Count; i++) {
+            var existing = target[i];
+            if (existing.ID == info.ID && (existing.Name ?? "").Trim('\0') == name) return;
+        }
+        target.Add(info);
     }
 
     static int ReadDevices(out List<NkMAIDDeviceInfo> devices) {
-        devices = new List<NkMAIDDeviceInfo>();
+        devices = new List<NkMAIDDeviceInfo>(initialDevices);
         IntPtr list = IntPtr.Zero;
         try {
             int result = fnEnumDevices(out list, IntPtr.Zero, IntPtr.Zero);
+            if (result != kNkMAIDResult_NoError)
+                return initialDevices.Count > 0 ? kNkMAIDResult_NoError : result;
+            List<NkMAIDDeviceInfo> enumerated;
+            result = ParseDeviceList(list, out enumerated);
             if (result != kNkMAIDResult_NoError) return result;
-            if (list == IntPtr.Zero) return kNkMAIDResult_NoError;
-            var enumDevs = (NkMAIDEnumDevices)Marshal.PtrToStructure(list, typeof(NkMAIDEnumDevices));
-            int count = Math.Min((int)enumDevs.ulElements, 128);
-            int devSize = Marshal.SizeOf(typeof(NkMAIDDeviceInfo));
-            if (count > 0 && enumDevs.pDeviceData != IntPtr.Zero) {
-                for (int i = 0; i < count; i++) {
-                    IntPtr item = new IntPtr(enumDevs.pDeviceData.ToInt64() + (long)i * devSize);
-                    devices.Add((NkMAIDDeviceInfo)Marshal.PtrToStructure(item, typeof(NkMAIDDeviceInfo)));
-                }
-            }
+            for (int i = 0; i < enumerated.Count; i++) AddUniqueDevice(devices, enumerated[i]);
+            // Prefer a real handle from InitializeSDK over a cached sentinel
+            // entry returned by EnumDevices.
+            devices.Sort((a, b) => DeviceRank(a).CompareTo(DeviceRank(b)));
             return kNkMAIDResult_NoError;
         } finally {
             if (list != IntPtr.Zero) {
@@ -415,6 +461,11 @@ public static class NikonBridge {
                 try { MyFree(list); } catch { }
             }
         }
+    }
+
+    static int DeviceRank(NkMAIDDeviceInfo info) {
+        if (!IsSdkUsableDevice(info)) return 2;
+        return info.Availability ? 0 : 1;
     }
 
     static string CmdEnumDevices(int id) {

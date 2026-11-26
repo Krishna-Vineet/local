@@ -35,7 +35,10 @@ usable USB handle. The bridge now re-enumerates for a few seconds before failing
 Then unplug/replug USB and press **Retry camera**. If it still appears as mass storage under
 *Portable Devices*, remove that device entry in Device Manager and re-enumerate it. If the error
 persists, send the whole `Detected:` line: `id=4294967295` is a stale SDK handle, while a real `id`
-with `available=false` points to a camera/driver session that is still busy.
+with `available=false` points to a camera/driver session that is still busy. The bridge now uses the
+device list returned by `InitializeSDK` as its primary source, because `EnumDevices` can report the
+cached D5600 model with that sentinel handle instead of the live USB handle. If both lists show the
+sentinel, verify that Nikon's own NX Tether can connect to the camera on the same PC and cable.
 
 Other notes:
 

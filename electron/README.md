@@ -30,10 +30,14 @@ usable USB handle. The bridge now re-enumerates for a few seconds before failing
 - a memory card is inserted and the camera is awake (not auto-powered-off),
 - the cable is a **data** cable (UC-E20 or equivalent), not charge-only,
 - no other app (NX Tether, Camera Control Pro, Nikon Transfer, Windows Camera) has it open,
-- Windows Device Manager lists it under **Cameras / Imaging devices**, not as a removable drive.
+- Windows Device Manager lists it as a **D5600 WPD / camera** device (WPD is normal); a WinUSB/Zadig
+  driver will prevent the Nikon SDK from opening it,
+- the Windows Image Acquisition service (`stisvc`) is running.
 
-Then unplug/replug USB and press **Retry camera**. If it still appears as mass storage under
-*Portable Devices*, remove that device entry in Device Manager and re-enumerate it. If the error
+Then unplug/replug USB and press **Retry camera**. If the device is missing or has a driver warning,
+install Nikon NX Studio or NX Tether once to install the camera drivers, reboot, and reconnect. If it
+still appears as mass storage under *Portable Devices*, remove that device entry in Device Manager and
+re-enumerate it. If the error
 persists, send the whole `Detected:` line: `id=4294967295` is a stale SDK handle, while a real `id`
 with `available=false` points to a camera/driver session that is still busy. The bridge now uses the
 device list returned by `InitializeSDK` as its primary source, because `EnumDevices` can report the

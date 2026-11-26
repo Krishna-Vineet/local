@@ -554,7 +554,7 @@ public static class NikonBridge {
                 return Err(id, "Requested Nikon device ID is not available: " + requestedId + ". Detected: " + details + ".");
 
             return Err(id, "Nikon SDK sees a camera but no usable USB handle. Detected: " + details
-                + ". Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.");
+                + ". Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, unplug and replug USB, then retry. Device Manager must show a D5600 WPD/camera device (not WinUSB), and the Windows Image Acquisition service must be running.");
         }
 
         int res = fnConnectDevice(chosen.ID, IntPtr.Zero);
@@ -564,7 +564,7 @@ public static class NikonBridge {
                 + ", productId=" + chosen.ulConnectedPID
                 + ", sdk=\"" + sdkDirectory + "\", ControlServiceLayer=" + sdkFileVersion
                 + ", enumeration=\"" + DescribeDevices(new List<NkMAIDDeviceInfo> { chosen }) + "\")"
-                + ". Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, close other camera apps, unplug and replug USB, then retry.";
+                + ". Turn camera Wi-Fi/Bluetooth off, use a data USB cable with a memory card inserted, unplug and replug USB, then retry. Device Manager must show a D5600 WPD/camera device (not WinUSB), and the Windows Image Acquisition service must be running.";
             return Err(id, message);
         }
 

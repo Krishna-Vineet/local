@@ -60,6 +60,23 @@ export const NikonCapability = {
 
 export const NKERROR_NO_ERROR = 0
 
+// ── Runtime log ───────────────────────────────────────────────────────────────
+
+/**
+ * Packaged Electron has no terminal, so mirror camera logs into the same
+ * booth-runtime.log file used by main.ts. Failures here must never break the
+ * camera path.
+ */
+function logNikon(...args: unknown[]): void {
+  const line = `[${new Date().toISOString()}] ${args.map((arg) => (typeof arg === 'object' ? JSON.stringify(arg) : String(arg))).join(' ')}\n`
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'booth-runtime.log'), line)
+  } catch {
+    // Logging is best-effort.
+  }
+  console.info(...args)
+}
+
 // ── Internal pending-request tracking ────────────────────────────────────────
 
 interface Pending {
@@ -101,7 +118,7 @@ export class NikonAdapter extends EventEmitter {
       this._ready = true
       this._knownDeviceIds.clear()
       this._startWatch()
-      console.info(`[NikonAdapter] Using Windows Nikon camera bridge at ${remoteBase}`)
+      logNikon(`[NikonAdapter] Using Windows Nikon camera bridge at ${remoteBase}`)
       return
     }
 
@@ -136,12 +153,12 @@ export class NikonAdapter extends EventEmitter {
     this.proc.stderr!.setEncoding('utf8')
     this.proc.stderr!.on('data', (data: string) => {
       const trimmed = data.trim()
-      if (trimmed) console.error('[NikonAdapter] stderr:', trimmed)
+      if (trimmed) logNikon('[NikonAdapter] stderr:', trimmed)
     })
 
     this.proc.on('error', (err) => {
       const message = `Unable to launch Nikon PowerShell bridge: ${err.message}`
-      console.error('[NikonAdapter]', message)
+      logNikon('[NikonAdapter]', message)
       this._ready = false
       this._rejectAll(new Error(message))
       this._stopWatch()
@@ -149,7 +166,7 @@ export class NikonAdapter extends EventEmitter {
     })
 
     this.proc.on('exit', (code) => {
-      console.warn(`[NikonAdapter] Bridge exited with code ${code}`)
+      logNikon(`[NikonAdapter] Bridge exited with code ${code}`)
       this._ready = false
       this._rejectAll(new Error(`Nikon bridge exited (code ${code})`))
       this._stopWatch()
@@ -166,7 +183,7 @@ export class NikonAdapter extends EventEmitter {
     // Initialize SDK and record which native package was actually loaded; this
     // is especially useful when a camera-specific Nikon SDK is selected by env.
     const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number }>('init')
-    console.info(
+    logNikon(
       `[NikonAdapter] SDK loaded from ${sdk.sdkDir ?? 'default resources'} ` +
       `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process, ` +
       `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK)`,
@@ -178,7 +195,7 @@ export class NikonAdapter extends EventEmitter {
       const devices = await this.listDevices()
       this._knownDeviceIds = new Set(devices.filter((d) => d.available).map((d) => d.id))
     } catch (err) {
-      console.debug('[NikonAdapter] Initial device enumeration unavailable:', err)
+      logNikon('[NikonAdapter] Initial device enumeration unavailable:', err)
     }
     this._startWatch()
   }
@@ -485,13 +502,13 @@ export class NikonAdapter extends EventEmitter {
       // JSON object if one is embedded rather than dropping the command reply.
       const embedded = this._extractJsonObject(line)
       if (!embedded) {
-        console.debug('[NikonAdapter] Nikon SDK diagnostic:', line.slice(0, 240))
+        logNikon('[NikonAdapter] Nikon SDK diagnostic:', line.slice(0, 240))
         return
       }
       try {
         msg = JSON.parse(embedded) as typeof msg
       } catch {
-        console.debug('[NikonAdapter] Unparsed Nikon bridge output:', line.slice(0, 240))
+        logNikon('[NikonAdapter] Unparsed Nikon bridge output:', line.slice(0, 240))
         return
       }
     }
@@ -572,13 +589,13 @@ export class NikonAdapter extends EventEmitter {
       for (const id of currentIds) {
         if (!this._knownDeviceIds.has(id)) {
           const dev = devices.find((d) => d.id === id)
-          console.log(`[NikonAdapter] Camera added: ${dev?.name} (id=${id})`)
+          logNikon(`[NikonAdapter] Camera added: ${dev?.name} (id=${id})`)
           this.emit('camera_added', dev)
         }
       }
       for (const id of this._knownDeviceIds) {
         if (!currentIds.has(id)) {
-          console.log(`[NikonAdapter] Camera removed (id=${id})`)
+          logNikon(`[NikonAdapter] Camera removed (id=${id})`)
           this.emit('camera_removed', id)
         }
       }

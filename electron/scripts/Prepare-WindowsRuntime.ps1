@@ -2,6 +2,9 @@
 # Build-time only. The guest PC does not need to download the prerequisite.
 param([string]$Destination = (Join-Path $PSScriptRoot '../resources/runtime/VC_redist.x64.exe'))
 $ErrorActionPreference = 'Stop'
+# npm/electron-builder launched from pwsh can inherit PowerShell 7 module paths.
+# Only load Windows PowerShell's own compatible modules in this 5.1 process.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 function Assert-MicrosoftSignature([string]$Path) {
     $sig = Get-AuthenticodeSignature -LiteralPath $Path

@@ -29,6 +29,13 @@ The bridge now selects the MAID implementation automatically when `Type0016.md3`
 in the selected SDK directory. The unified ControlServiceLayer implementation is retained
 for other packages; it is not the D5600 integration.
 
+With no environment override, the Windows loader now searches only `C:\NikonD5600SDK`
+for `Type0016.md3` in an `x64` directory before considering the bundled unified SDK.
+You can also set `HAPPYPIX_NIKON_SDK_DIR` to the extracted SDK root: it resolves the nested
+`Module/Win/Binary Files/x64` folder automatically. Multiple x64 packages produce an explicit
+selection error instead of choosing one arbitrarily. An explicit override always wins.
+The runtime log records the resolved directory and whether an override was supplied.
+
 1. Keep these files from Nikon's **Win/Binary Files/x64** folder together:
    `Type0016.md3`, `NkdPTP.dll`, `NkRoyalmile.dll`, `dnssd.dll`.
    Do not mix them with the bundled unified SDK DLLs.

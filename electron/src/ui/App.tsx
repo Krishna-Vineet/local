@@ -13,7 +13,8 @@ import type {
 import { boothApi } from './services/api'
 import { bridge } from './services/bridge'
 import { renderCompositeDataUrl } from './utils/composite'
-import { cacheSnapshot, readCachedSnapshot } from './services/cache'
+import { pairingFailure } from './services/pairing'
+import { cacheSnapshot, clearCachedSnapshot, readCachedSnapshot } from './services/cache'
 import { useIdleTimer } from './hooks/useIdleTimer'
 import { IdleWarning } from './components/ScreenShell'
 import { BoothProvider } from './context/BoothContext'
@@ -89,6 +90,34 @@ function App() {
   const installationRef = useRef<Installation | null>(null)
   const snapshotRef = useRef<BoothSnapshot | null>(snapshot)
 
+  const pairingEpoch = useRef(0)
+
+  const returnToLogin = useCallback(async (reason?: unknown) => {
+    const failure = pairingFailure(reason)
+    pairingEpoch.current++ // Ignore requests belonging to the removed pairing.
+    installationRef.current = null
+    snapshotRef.current = null
+    setInstallation(null)
+    setSnapshot(null)
+    setSession(freshSession())
+    setOutcome(null)
+    setLastCompositeUrl(null)
+    setPrinting(false)
+    setIsTransitioning(false)
+    setRefreshError(null)
+    setLastEventCheckAt(null)
+    setRefreshing(false)
+    setLoginError(failure === 'deleted'
+      ? 'This booth was removed from HappyPix. Sign in to pair it again.'
+      : failure ? 'This booth pairing is no longer valid. Please sign in again.' : null)
+    setScreen('login')
+    try { clearCachedSnapshot() } catch { /* Storage failure must not block login. */ }
+    const cleanup = [Promise.resolve().then(() => bridge.clearInstallation())]
+    if (failure === 'deleted') cleanup.push(Promise.resolve().then(() => bridge.clearDeviceIdentity()))
+    const results = await Promise.allSettled(cleanup)
+    if (results.some((result) => result.status === 'rejected')) console.warn('[booth] Could not fully clear saved pairing')
+  }, [])
+
   const applySnapshot = useCallback((value: BoothSnapshot) => {
     snapshotRef.current = value
     setSnapshot(value)
@@ -99,24 +128,26 @@ function App() {
   useEffect(() => {
     let active = true
     async function boot() {
+      const epoch = pairingEpoch.current
       let saved: Installation | null = null
       try {
         setBootMessage('Looking for a saved booth pairing…')
         saved = await bridge.getInstallation()
-        if (!active) return
+        if (!active || epoch !== pairingEpoch.current) return
         if (!saved) {
-          setScreen('login')
+          await returnToLogin()
           return
         }
         setBootMessage('Securely reconnecting to HappyPix…')
         const value = await boothApi.bootstrap(saved)
-        if (!active) return
+        if (!active || epoch !== pairingEpoch.current) return
         installationRef.current = saved
         setInstallation(saved)
         setOnline(true)
         applySnapshot(value)
-      } catch {
-        if (!active) return
+      } catch (reason) {
+        if (!active || epoch !== pairingEpoch.current) return
+        if (pairingFailure(reason)) { await returnToLogin(reason); return }
         installationRef.current = saved
         setInstallation(saved)
         setOnline(false)
@@ -131,7 +162,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [applySnapshot])
+  }, [applySnapshot, returnToLogin])
 
   useEffect(() => {
     const handleOnline = () => {
@@ -150,14 +181,13 @@ function App() {
   }, [])
 
   const reconnect = useCallback(async () => {
+    const epoch = pairingEpoch.current
     setRefreshing(true)
     try {
       const saved = installationRef.current || (await bridge.getInstallation())
-      if (!saved) {
-        setScreen('login')
-        return
-      }
+      if (!saved) { await returnToLogin(); return }
       const value = await boothApi.bootstrap(saved)
+      if (epoch !== pairingEpoch.current) return
       installationRef.current = saved
       setInstallation(saved)
       setOnline(true)
@@ -165,16 +195,19 @@ function App() {
       setLastEventCheckAt(Date.now())
       applySnapshot(value)
       void (window as any).booth?.triggerQueueProcess?.()
-    } catch {
+    } catch (reason) {
+      if (epoch !== pairingEpoch.current) return
+      if (pairingFailure(reason)) { await returnToLogin(reason); return }
       setOnline(false)
     } finally {
       setRefreshing(false)
     }
-  }, [applySnapshot])
+  }, [applySnapshot, returnToLogin])
 
   useEffect(() => {
     if (!installation) return
     const heartbeat = async () => {
+      const epoch = pairingEpoch.current
       try {
         const current = snapshotRef.current
         const hardware = await bridge.hardware()
@@ -191,33 +224,14 @@ function App() {
           cameraConnected: hardware.camera?.connected,
           kioskScreenConnected: hardware.kioskScreen?.connected,
         } as any)
+        if (epoch !== pairingEpoch.current) return
         setOnline(true)
         void (window as any).booth?.triggerQueueProcess?.()
         if (response.changed && response.snapshot) applySnapshot(response.snapshot)
       } catch (reason) {
-        const msg = reason instanceof Error ? reason.message : ''
-        const serverCode = (reason as { code?: string | null }).code ?? null
-        const serverStatus = (reason as { status?: number }).status
-        if (serverCode === 'DEVICE_DELETED' || serverStatus === 410) {
-          await bridge.clearInstallation()
-          await bridge.clearDeviceIdentity()
-          installationRef.current = null
-          setInstallation(null)
-          setSnapshot(null)
-          snapshotRef.current = null
-          setLoginError('This booth was removed from HappyPix. Pair it again to continue.')
-          setScreen('login')
-        } else if (msg.includes('401') || msg.includes('403') || msg.toLowerCase().includes('banned') || msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('inactive')) {
-          await bridge.clearInstallation()
-          installationRef.current = null
-          setInstallation(null)
-          setSnapshot(null)
-          snapshotRef.current = null
-          setLoginError('This device has been removed or access was revoked. Please sign in again.')
-          setScreen('login')
-        } else {
-          setOnline(false)
-        }
+        if (epoch !== pairingEpoch.current) return
+        if (pairingFailure(reason)) await returnToLogin(reason)
+        else setOnline(false)
       }
     }
     const first = window.setTimeout(() => void heartbeat(), 3000)
@@ -226,7 +240,7 @@ function App() {
       window.clearTimeout(first)
       window.clearInterval(timer)
     }
-  }, [installation, applySnapshot])
+  }, [installation, applySnapshot, returnToLogin])
 
   const resetGuestSession = useCallback(() => {
     setSession(freshSession())
@@ -240,8 +254,10 @@ function App() {
 
   // Transition helper: pause timer, navigate, restart timer on next screen
   const goToScreen = useCallback((next: ScreenId) => {
+    const epoch = pairingEpoch.current
     setIsTransitioning(true)
     window.setTimeout(() => {
+      if (epoch !== pairingEpoch.current) return
       setScreen(next)
       setIsTransitioning(false)
     }, 280)
@@ -301,12 +317,12 @@ function App() {
   }
 
   const refreshEvent = async () => {
+    const epoch = pairingEpoch.current
     // The button must never be a silent no-op. Fall back to the ref (set during
     // boot even when the initial request failed) and show the outcome on screen.
     const activeInstallation = installationRef.current ?? installation
     if (!activeInstallation) {
-      setRefreshError('This booth has no saved pairing. Pair it again to check for events.')
-      setOnline(false)
+      await returnToLogin()
       return
     }
     setRefreshing(true)
@@ -314,11 +330,14 @@ function App() {
     console.info('[booth] Check for event: GET /api/booth/bootstrap')
     try {
       const value = await boothApi.bootstrap(activeInstallation)
+      if (epoch !== pairingEpoch.current) return
       setOnline(true)
       setLastEventCheckAt(Date.now())
       applySnapshot(value)
       console.info(`[booth] Check for event complete: ${value.event?.status ?? 'no event'}`)
     } catch (reason) {
+      if (epoch !== pairingEpoch.current) return
+      if (pairingFailure(reason)) { await returnToLogin(reason); return }
       const message = reason instanceof Error ? reason.message : 'Event check failed.'
       setRefreshError(message)
       setLastEventCheckAt(Date.now())

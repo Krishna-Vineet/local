@@ -18,17 +18,16 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 # Allow a camera-specific Nikon SDK package to be selected without replacing the
 # SDK files that may be needed by another camera build. The directory may contain
 # Type0016.md3 (D5600 MAID), or ControlServiceLayer.dll (unified SDK).
-$sdkDir = $scriptDir
 $sdkDirOverride = $env:HAPPYPIX_NIKON_SDK_DIR
 if ([string]::IsNullOrWhiteSpace($sdkDirOverride)) { $sdkDirOverride = $env:NIKON_SDK_DIR }
-if (-not [string]::IsNullOrWhiteSpace($sdkDirOverride)) {
-    try {
-        $sdkDir = (Resolve-Path -LiteralPath $sdkDirOverride -ErrorAction Stop).Path
-    } catch {
-        $err = @{ id = 0; ok = $false; error = "Nikon SDK directory does not exist: $sdkDirOverride" } | ConvertTo-Json -Compress
-        [Console]::Out.WriteLine($err)
-        exit 1
-    }
+try {
+    . (Join-Path $scriptDir 'Resolve-NikonSdk.ps1')
+    $searchRoot = Join-Path $env:SystemDrive 'NikonD5600SDK'
+    $sdkDir = Resolve-HappyPixNikonSdk -ScriptDir $scriptDir -Override $sdkDirOverride -SearchRoot $searchRoot
+    [Console]::Error.WriteLine("Nikon SDK selection: $sdkDir (override supplied: $(-not [string]::IsNullOrWhiteSpace($sdkDirOverride)))")
+} catch {
+    [Console]::Out.WriteLine((@{ id=0; ok=$false; error=$_.Exception.Message } | ConvertTo-Json -Compress))
+    exit 1
 }
 # Body-specific Type0016 uses MAIDEntryPoint, not ControlServiceLayer.
 if (Test-Path -LiteralPath (Join-Path $sdkDir 'Type0016.md3') -PathType Leaf) {
@@ -557,6 +556,15 @@ public static class NikonBridge {
             if (enumResult != kNkMAIDResult_NoError)
                 return Err(id, "EnumDevices failed: " + DescribeSdkResult(enumResult));
             details = DescribeDevices(devices);
+            foreach (var device in devices) {
+                if ((device.Name ?? "").IndexOf("D5600", StringComparison.OrdinalIgnoreCase) >= 0 && !HasD5600Profile()) {
+                    return Err(id, "D5600 was detected, but HappyPix loaded the unified ControlServiceLayer SDK from "
+                        + sdkDirectory + ". The Type0016 bridge is NOT selected. Extract the complete D5600 SDK under C:/NikonD5600SDK, "
+                        + "or set HAPPYPIX_NIKON_SDK_DIR to its Win/Binary Files/x64 folder, then fully restart HappyPix from that environment. "
+                        + "The SDK-loaded log must say Type0016 MAIDEntryPoint. This is an SDK-selection error, not a request to change Windows drivers.");
+                }
+            }
+
 
             // First take a camera the SDK says is available; then accept a valid
             // handle whose availability flag has not settled yet.

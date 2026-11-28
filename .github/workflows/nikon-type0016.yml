@@ -2,8 +2,10 @@ name: Nikon Type0016 bridge
 on:
   push:
     paths:
-      - 'electron/resources/nikon/Type0016Bridge.*'
+      - 'electron/resources/nikon/*.ps1'
+      - 'electron/resources/nikon/Type0016Bridge.cs'
       - 'electron/scripts/*Type0016*'
+      - 'electron/scripts/Test-NikonSdkSelection.ps1'
       - '.github/workflows/nikon-type0016.yml'
   workflow_dispatch:
 permissions:
@@ -19,3 +21,6 @@ jobs:
       - name: Compile standalone production host and verify x64 ABI
         shell: powershell
         run: ./electron/resources/nikon/Type0016Bridge.ps1 -SelfTest
+      - name: Test SDK discovery and legacy-loader compilation
+        shell: powershell
+        run: ./electron/scripts/Test-NikonSdkSelection.ps1

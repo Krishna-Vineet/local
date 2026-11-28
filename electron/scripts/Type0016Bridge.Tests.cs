@@ -17,6 +17,8 @@ public sealed partial class Type0016Bridge {
         uint itemTypes=1;
         bool cameraLive=false, rejectLive=false, applyThenReject=false;
         int liveWrites=0;
+        int captureError=0;
+        bool completionError=false;
         var callbacks=new Dictionary<IntPtr,Dictionary<uint,IntPtr>>();
         Entry fake=delegate(IntPtr obj,uint command,uint cap,uint type,IntPtr data,IntPtr complete,IntPtr reference) {
             uint objectType=obj==IntPtr.Zero ? 0 : unchecked((uint)Marshal.ReadInt32(obj));
@@ -67,6 +69,12 @@ public sealed partial class Type0016Bridge {
                 Marshal.Copy(jpeg,0,IntPtr.Add(a.data,384),jpeg.Length);
                 if(corruptFrame) Marshal.WriteByte(a.data,384,0);
             } else if(command==5) {
+                if(cap==17 && captureError!=0) {
+                    if(!completionError) return captureError;
+                    Complete failed=(Complete)Marshal.GetDelegateForFunctionPointer(complete,typeof(Complete));
+                    failed(obj,command,cap,type,data,reference,captureError);
+                    return 1;
+                }
                 if(cap==17) {
                     Event added=(Event)Marshal.GetDelegateForFunctionPointer(callbacks[obj][3],typeof(Event));
                     added(obj,0,new IntPtr(42));
@@ -129,6 +137,19 @@ public sealed partial class Type0016Bridge {
             Assert(noImage && acquired==2,"do not substitute a thumbnail when no full Image is advertised");
             Assert(bridge.LiveView,"preview survives a failed item transfer");
             itemTypes=1;
+            captureError=137;
+            foreach(bool atCompletion in new bool[] {false,true}) {
+                completionError=atCompletion;
+                bool outOfFocus=false;
+                try { file=bridge.Capture(); File.Delete(file); }
+                catch(Exception error) { outOfFocus=error.Message.Contains("could not lock focus") && error.Message.Contains("137"); }
+                Assert(outOfFocus && acquired==2,"explain immediate and completion OutOfFocus, never acquire a stale photo");
+                Assert(bridge.LiveView,"focus refusal must preserve preview availability");
+                Assert(bridge.completions.Count==0,"focus failures must release completed delegates");
+            }
+            captureError=0;
+            file=bridge.Capture(); File.Delete(file);
+            Assert(acquired==3,"next capture succeeds after focus recovery");
             bridge.Autofocus();
             bridge.OnEvent(bridge.module,1,new IntPtr(7));
             bridge.Devices(); Assert(!bridge.Connected,"disconnect after remove event");

@@ -64,6 +64,15 @@ that as **SCENE exposure mode** (bit 31, `ExpModeScene`). Turn the physical came
 dial to **P** (or S/A/M), then retry camera/live view. This is not a Windows driver or
 SDK installation problem. The bridge now explains that flag in the displayed error.
 
+`MAID result 137` is Nikon's **OutOfFocus** result, not a USB disconnect. The D5600 can
+refuse a shot if autofocus cannot lock, even when preview and other captures work. Aim at
+a well-lit face/textured target rather than a blank or reflective screen, stay beyond the
+lens's minimum focusing distance, and retry. For a fixed-distance booth, focus on a subject
+at the guest position first, then switch lens/camera focus to **MF** and keep that distance.
+MF is **not** the exposure-mode dial's M setting. The app keeps already captured photos and
+retries the missing shot; it does not force release, discard successful shots, or substitute
+an old JPEG after a focus error.
+
 **Validation boundary:** this implementation requires physical Windows/D5600 verification.
 Linux typechecks and protocol checks cannot certify Nikon USB behavior. On Windows, test C#
 compilation and native structure sizes independently of the camera with:

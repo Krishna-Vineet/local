@@ -386,10 +386,9 @@ export function CameraScreen({ template, onComplete }: {
   const startCapture = async () => {
     if (running || !cameraReady) return
     setRunning(true)
-    setPhotos([])
-    photosRef.current = []
-
-    for (let shot = 0; shot < totalShots; shot += 1) {
+    setError(null)
+    // A failed focus lock must not discard photos already captured in this session.
+    for (let shot = photosRef.current.length; shot < totalShots; shot += 1) {
       for (let value = 3; value >= 1; value -= 1) {
         setCountdown(value)
         sound.countdown()
@@ -574,8 +573,8 @@ export function CameraScreen({ template, onComplete }: {
                 disabled={!cameraReady}
               >
                 <span><Icon name="camera" size={27}/></span>
-                <b>Start shooting</b>
-                <small>{totalShots} photos · includes extra choices</small>
+                <b>{photos.length > 0 || error ? `Retry shot ${photos.length + 1}` : 'Start shooting'}</b>
+                <small>{photos.length > 0 ? `${photos.length} saved · ${totalShots - photos.length} remaining` : `${totalShots} photos · includes extra choices`}</small>
               </button>
             )}
           </div>

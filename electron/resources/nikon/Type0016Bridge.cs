@@ -66,7 +66,14 @@ public sealed partial class Type0016Bridge : IDisposable {
     }
     static IntPtr Buffer(int size) { IntPtr p = Marshal.AllocHGlobal(size); Marshal.Copy(new byte[size], 0, p, size); return p; }
     int Call(IntPtr obj, uint cmd, uint cap, uint type, IntPtr data) { return entry(obj,cmd,cap,type,data,IntPtr.Zero,IntPtr.Zero); }
-    static void Check(int r, string operation) { if (r != 0) throw new Exception("Type0016 " + operation + " failed: MAID result " + r); }
+    static void Check(int r, string operation) {
+        if (r == 137) {
+            string message="Camera could not lock focus (Nikon OutOfFocus, MAID result 137 during "+operation+"). Aim the focus area at a well-lit, textured subject, not a blank or reflective screen, then retry this shot. For a fixed-distance booth, focus once and switch the lens/camera to manual focus (MF).";
+            Console.Error.WriteLine("[Type0016] "+message);
+            throw new Exception(message);
+        }
+        if (r != 0) throw new Exception("Type0016 " + operation + " failed: MAID result " + r);
+    }
     void Set(IntPtr obj, uint cap, uint type, IntPtr data) { Check(Call(obj,6,cap,type,data), "CapSet 0x"+cap.ToString("X")); }
     void Callback(IntPtr obj, uint cap, Delegate handler) {
         IntPtr p = Buffer(IntPtr.Size*2);
@@ -203,7 +210,7 @@ public sealed partial class Type0016Bridge : IDisposable {
         Complete completed=delegate(IntPtr o,uint c,uint p,uint t,IntPtr d,IntPtr r,int code) { result=code; done=true; };
         completions.Add(completed); // Retain even if an abort completion arrives after timeout.
         int initial=entry(obj,5,cap,0,IntPtr.Zero,Marshal.GetFunctionPointerForDelegate(completed),IntPtr.Zero);
-        if(initial!=0 && initial!=1) Check(initial,"CapStart 0x"+cap.ToString("X"));
+        if(initial!=0 && initial!=1) { completions.Remove(completed); Check(initial,"CapStart 0x"+cap.ToString("X")); }
         DateTime until=DateTime.UtcNow.AddSeconds(20);
         while(!done && DateTime.UtcNow<until) { Call(obj,0,0,0,IntPtr.Zero); Pump(); Thread.Sleep(10); }
         if(!done) { Call(obj,12,0,0,IntPtr.Zero); throw new Exception("MAID operation timed out (capability 0x"+cap.ToString("X")+")"); }

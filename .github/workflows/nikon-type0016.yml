@@ -54,14 +54,16 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
-          npm ci --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run transpile:electron
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run build:react
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx electron-builder --win nsis --x64 --publish never
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $PSNativeCommandUseErrorActionPreference = $false
+          foreach ($command in @('npm ci --no-audit --no-fund', 'npm run transpile:electron', 'npm run build:react', 'npx electron-builder --win nsis --x64 --publish never')) {
+            Write-Host "Running $command"
+            & cmd /c "$command 2>&1" | Tee-Object -FilePath build-step.log
+            if ($LASTEXITCODE -ne 0) {
+              $tail = ((Get-Content build-step.log -Tail 30) -join '%0A') -replace '%(?!0A)', '%25'
+              Write-Host "::error title=Windows packaging failed::$command %0A$tail"
+              exit 1
+            }
+          }
           $resources = 'release/win-unpacked/resources/resources'
           foreach ($file in @('nikon/type0016/x64/Type0016.md3', 'nikon/type0016/x64/NkdPTP.dll', 'nikon/type0016/x64/NkRoyalmile.dll', 'nikon/type0016/x64/dnssd.dll', 'runtime/VC_redist.x64.exe')) {
             if (-not (Test-Path (Join-Path $resources $file))) { throw "Packaged prerequisite missing: $file" }

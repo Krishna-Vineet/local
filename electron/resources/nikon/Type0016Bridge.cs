@@ -163,15 +163,18 @@ public sealed partial class Type0016Bridge : IDisposable {
         if(!done) { Call(obj,12,0,0,IntPtr.Zero); throw new Exception("MAID operation timed out (capability 0x"+cap.ToString("X")+")"); }
         GC.KeepAlive(completed); completions.Remove(completed); Check(result,"completion 0x"+cap.ToString("X"));
     }
-    uint[] Children(IntPtr obj) {
-        IntPtr p=Buffer(Marshal.SizeOf(typeof(MaidEnum))), data=IntPtr.Zero;
+    uint ImageDataType(IntPtr item) {
+        // Item objects describe available data via DataTypes, NOT Children.
+        // Nikon's Type0016 SelectData sample opens the Image data object (id 1).
+        // The File flag (16) describes delivery format, not the object to open.
+        IntPtr p=Buffer(4);
         try {
-            Check(Call(obj,7,7,16,p),"item Children"); MaidEnum e=(MaidEnum)Marshal.PtrToStructure(p,typeof(MaidEnum));
-            if(e.elements>1024 || e.bytes!=4) throw new Exception("Invalid item Children");
-            if(e.elements==0) return new uint[0];
-            data=Buffer((int)e.elements*4); e.data=data; Marshal.StructureToPtr(e,p,false); Check(Call(obj,9,7,16,p),"item Children array");
-            uint[] ids=new uint[e.elements]; for(int i=0;i<ids.Length;i++) ids[i]=unchecked((uint)Marshal.ReadInt32(data,i*4)); return ids;
-        } finally { if(data!=IntPtr.Zero) Marshal.FreeHGlobal(data); Marshal.FreeHGlobal(p); }
+            Check(Call(item,7,12,6,p),"item DataTypes");
+            uint types=unchecked((uint)Marshal.ReadInt32(p));
+            Console.Error.WriteLine("[Type0016] Capture item DataTypes=0x"+types.ToString("X"));
+            if((types&1)==0) throw new Exception("Captured item has no full Image data object (DataTypes=0x"+types.ToString("X")+"). A thumbnail or movie cannot be used as a booth photo.");
+            return 1;
+        } finally { Marshal.FreeHGlobal(p); }
     }
     public string Capture() {
         RequireCamera(); bool resume=LiveView;
@@ -185,17 +188,17 @@ public sealed partial class Type0016Bridge : IDisposable {
             if(items.Count==0) throw new Exception("Shutter command completed but Type0016 delivered no new image item");
             IntPtr item=Open(source,items.Dequeue());
             try {
-                uint[] children=Children(item);
-                uint file=0; foreach(uint child in children) if((child&16)!=0) { file=child; break; }
-                if(file==0) throw new Exception("No file data object. Set D5600 image quality to JPEG (not RAW).");
-                IntPtr obj=Open(item,file);
+                uint imageType=ImageDataType(item);
+                IntPtr obj=Open(item,imageType);
                 try { Callback(obj,4,deliver); Start(obj,20); }
                 finally { Close(obj); }
             } finally { Close(item); }
             if(transferError!=null) throw new Exception(transferError);
             if(image==null || received!=image.Length || image.Length<2 || image[0]!=255 || image[1]!=216) throw new Exception("No complete JPEG received. Set D5600 image quality to JPEG.");
             string folder=Path.Combine(Path.GetTempPath(),"HappyPix","captures"); Directory.CreateDirectory(folder);
-            string path=Path.Combine(folder,Guid.NewGuid().ToString("N")+".jpg"); File.WriteAllBytes(path,image); return path;
+            string path=Path.Combine(folder,Guid.NewGuid().ToString("N")+".jpg"); File.WriteAllBytes(path,image);
+            Console.Error.WriteLine("[Type0016] Captured JPEG saved: "+path+" ("+image.Length+" bytes)");
+            return path;
         } finally { image=null; if(resume && Connected && !removed) { try { SetLiveView(true); } catch(Exception e) { Console.Error.WriteLine("Type0016 preview restart: "+e.Message); } } }
     }
     public void Dispose() { if(disposed) return; disposed=true; try { Disconnect(); } finally { if(module!=IntPtr.Zero) { Close(module); module=IntPtr.Zero; } if(library!=IntPtr.Zero) FreeLibrary(library); } }

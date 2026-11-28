@@ -10,12 +10,14 @@ public sealed partial class Type0016Bridge {
         byte[] jpeg={255,216,10,20,255,217};
         bool corruptFrame=false;
         bool advertiseMode=false, rejectMode=false;
-        int modeWrites=0;
+        int modeWrites=0, acquired=0;
+        uint itemTypes=1;
         var callbacks=new Dictionary<IntPtr,Dictionary<uint,IntPtr>>();
         Entry fake=delegate(IntPtr obj,uint command,uint cap,uint type,IntPtr data,IntPtr complete,IntPtr reference) {
             uint objectType=obj==IntPtr.Zero ? 0 : unchecked((uint)Marshal.ReadInt32(obj));
             if(command==1) {
                 Assert(type==17,"Open must use ObjectPtr");
+                if(objectType==3) Assert(cap==1,"must open full Image object id 1, not File flag 16 or thumbnail 8");
                 Marshal.WriteInt32(data,(int)objectType+1); Marshal.WriteInt32(data,4,(int)cap);
                 callbacks[data]=new Dictionary<uint,IntPtr>();
             } else if(command==2) { callbacks.Remove(obj); }
@@ -32,11 +34,15 @@ public sealed partial class Type0016Bridge {
             }
             else if(command==6 && type==13) { callbacks[obj][cap]=Marshal.ReadIntPtr(data); }
             else if(command==7 && cap==7) {
+                if(objectType==3) return -127; // Reproduce physical D5600: item Children is unsupported.
                 Assert(type==16,"Children must use EnumPtr");
                 Marshal.StructureToPtr(new MaidEnum { type=2,elements=1,bytes=4 },data,false);
             } else if(command==9 && cap==7) {
                 MaidEnum e=(MaidEnum)Marshal.PtrToStructure(data,typeof(MaidEnum));
                 Marshal.WriteInt32(e.data,objectType==1 ? 7 : 16);
+            } else if(command==7 && cap==12) {
+                Assert(objectType==3 && type==6,"item DataTypes must use UnsignedPtr");
+                Marshal.WriteInt32(data,unchecked((int)itemTypes));
             } else if(command==7 && cap==9) {
                 byte[] name=System.Text.Encoding.ASCII.GetBytes("Nikon D5600\0"); Marshal.Copy(name,0,data,name.Length);
             } else if(command==7 && cap==0x8247) {
@@ -51,6 +57,8 @@ public sealed partial class Type0016Bridge {
                     Event added=(Event)Marshal.GetDelegateForFunctionPointer(callbacks[obj][3],typeof(Event));
                     added(obj,0,new IntPtr(42));
                 } else if(cap==20) {
+                    acquired++;
+                    Assert(objectType==4 && Marshal.ReadInt32(obj,4)==1,"Acquire must target the Image data object");
                     Deliver deliver=(Deliver)Marshal.GetDelegateForFunctionPointer(callbacks[obj][4],typeof(Deliver));
                     IntPtr info=Buffer(28), bytes=Buffer(jpeg.Length);
                     try {
@@ -77,6 +85,17 @@ public sealed partial class Type0016Bridge {
             try { Assert(Convert.ToBase64String(File.ReadAllBytes(file))==Convert.ToBase64String(jpeg),"acquire newly captured JPEG chunks"); }
             finally { File.Delete(file); }
             Assert(bridge.LiveView,"restart preview after capture");
+            Assert(acquired==1,"one capture must acquire one full image");
+            itemTypes=1|8|16; // Image + thumbnail + File delivery flag still opens id 1.
+            file=bridge.Capture(); File.Delete(file);
+            Assert(acquired==2,"repeat capture with mixed data flags");
+            itemTypes=8;
+            bool noImage=false;
+            try { file=bridge.Capture(); File.Delete(file); }
+            catch(Exception error) { noImage=error.Message.Contains("no full Image data object"); }
+            Assert(noImage && acquired==2,"do not substitute a thumbnail when no full Image is advertised");
+            Assert(bridge.LiveView,"preview survives a failed item transfer");
+            itemTypes=1;
             bridge.Autofocus();
             bridge.OnEvent(bridge.module,1,new IntPtr(7));
             bridge.Devices(); Assert(!bridge.Connected,"disconnect after remove event");

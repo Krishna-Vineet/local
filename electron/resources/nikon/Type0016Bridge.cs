@@ -1,0 +1,185 @@
+// Nikon Type0016 MAID client. Layouts follow Maid3.h (#pragma pack(push,2)).
+// Vendor SDK binaries remain user-supplied; this file contains no Nikon source.
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public sealed partial class Type0016Bridge : IDisposable {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr LoadLibrary(string path);
+    [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr GetProcAddress(IntPtr mod, string name);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern bool SetDllDirectory(string path);
+    [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr mod);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int Entry(IntPtr obj, uint cmd, uint cap, uint type, IntPtr data, IntPtr complete, IntPtr reference);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void Event(IntPtr reference, uint kind, IntPtr data);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int Deliver(IntPtr reference, IntPtr info, IntPtr data);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void Complete(IntPtr obj, uint cmd, uint cap, uint type, IntPtr data, IntPtr reference, int result);
+    [StructLayout(LayoutKind.Sequential, Pack=2)] struct MaidObject { public uint type, id; public IntPtr client, module; }
+    [StructLayout(LayoutKind.Sequential, Pack=2)] struct MaidEnum { public uint type, elements, value, def; public short bytes; public IntPtr data; }
+    [StructLayout(LayoutKind.Sequential, Pack=2)] struct MaidArray { public uint type, elements, d1, d2, d3; public ushort bytes, bits; public IntPtr data; }
+    readonly IntPtr library;
+    bool disposed;
+    readonly Entry entry;
+    readonly Event events;
+    readonly Deliver deliver;
+    readonly List<Complete> completions = new List<Complete>();
+    public static System.Threading.Tasks.Task<string> ReadCommand() { return System.Threading.Tasks.Task.Factory.StartNew<string>(Console.In.ReadLine); }
+    IntPtr module, source;
+    readonly Queue<uint> items = new Queue<uint>();
+    byte[] image;
+    uint received;
+    string transferError;
+    public bool LiveView { get; private set; }
+    public bool Connected { get { return source != IntPtr.Zero; } }
+    public string Model { get; private set; }
+    public uint DeviceId { get; private set; }
+    public static void VerifyLayout() {
+        if(IntPtr.Size!=8 || Marshal.SizeOf(typeof(MaidObject))!=24 || Marshal.SizeOf(typeof(MaidEnum))!=26 || Marshal.SizeOf(typeof(MaidArray))!=32 || Marshal.OffsetOf(typeof(MaidEnum),"data").ToInt32()!=18 || Marshal.OffsetOf(typeof(MaidArray),"data").ToInt32()!=24)
+            throw new Exception("Unexpected MAID x64 ABI layout");
+    }
+    public Type0016Bridge(string folder) {
+        VerifyLayout();
+        if (IntPtr.Size != 8) throw new Exception("Type0016 requires 64-bit PowerShell and the SDK x64 binaries.");
+        SetDllDirectory(folder);
+        library = LoadLibrary(Path.Combine(folder, "Type0016.md3"));
+        if (library == IntPtr.Zero) throw new Exception("Type0016 LoadLibrary failed (Windows " + Marshal.GetLastWin32Error() + "). Keep all four x64 SDK files together and install Microsoft Visual C++ 2015-2022 x64 Redistributable.");
+        IntPtr proc = GetProcAddress(library, "MAIDEntryPoint");
+        if (proc == IntPtr.Zero) { FreeLibrary(library); throw new Exception("Type0016.md3 has no MAIDEntryPoint export."); }
+        entry = (Entry)Marshal.GetDelegateForFunctionPointer(proc, typeof(Entry));
+        events = OnEvent; deliver = OnData;
+        try { module = Open(IntPtr.Zero, 0); Set(module, 0x8101, 3, new IntPtr(1)); }
+        catch { Dispose(); throw; }
+    }
+    static IntPtr Buffer(int size) { IntPtr p = Marshal.AllocHGlobal(size); Marshal.Copy(new byte[size], 0, p, size); return p; }
+    int Call(IntPtr obj, uint cmd, uint cap, uint type, IntPtr data) { return entry(obj,cmd,cap,type,data,IntPtr.Zero,IntPtr.Zero); }
+    static void Check(int r, string operation) { if (r != 0) throw new Exception("Type0016 " + operation + " failed: MAID result " + r); }
+    void Set(IntPtr obj, uint cap, uint type, IntPtr data) { Check(Call(obj,6,cap,type,data), "CapSet 0x"+cap.ToString("X")); }
+    void Callback(IntPtr obj, uint cap, Delegate handler) {
+        IntPtr p = Buffer(IntPtr.Size*2);
+        try { Marshal.WriteIntPtr(p,Marshal.GetFunctionPointerForDelegate(handler)); Marshal.WriteIntPtr(p,IntPtr.Size,obj); Set(obj,cap,13,p); }
+        finally { Marshal.FreeHGlobal(p); }
+    }
+    bool Supports(IntPtr obj, uint capability, uint operation) {
+        IntPtr count=Buffer(4), caps=IntPtr.Zero;
+        try {
+            Check(Call(obj,3,0,6,count),"GetCapCount"); int n=Marshal.ReadInt32(count);
+            if(n<0 || n>8192) throw new Exception("Invalid MAID capability count");
+            caps=Buffer(n*272); Check(Call(obj,4,(uint)n,18,caps),"GetCapInfo");
+            for(int i=0;i<n;i++) if(unchecked((uint)Marshal.ReadInt32(caps,i*272))==capability) return (Marshal.ReadInt32(caps,i*272+12)&operation)!=0;
+            return false;
+        } finally { if(caps!=IntPtr.Zero) Marshal.FreeHGlobal(caps); Marshal.FreeHGlobal(count); }
+    }
+    public void Autofocus() { RequireCamera(); Start(source,30); }
+    IntPtr Open(IntPtr parent, uint id) {
+        IntPtr p = Buffer(Marshal.SizeOf(typeof(MaidObject)));
+        try { Check(Call(parent,1,id,17,p),"Open " + id); }
+        catch { Marshal.FreeHGlobal(p); throw; }
+        try { if(Supports(p,3,4)) Callback(p,3,events); return p; }
+        catch { Close(p); throw; }
+    }
+    void Close(IntPtr p) { if(p == IntPtr.Zero) return; try { Call(p,2,0,0,IntPtr.Zero); } finally { Marshal.FreeHGlobal(p); } }
+    public void Pump() { if(module != IntPtr.Zero) Call(module,0,0,0,IntPtr.Zero); if(source != IntPtr.Zero) Call(source,0,0,0,IntPtr.Zero); }
+    void OnEvent(IntPtr obj, uint kind, IntPtr data) {
+        if(kind == 0 && obj == source && items.Count<1024) items.Enqueue(unchecked((uint)data.ToInt64()));
+        // A removed source is closed outside the native callback, on the next request.
+        if(kind == 1 && obj == module && unchecked((uint)data.ToInt64()) == DeviceId) removed = true;
+    }
+    bool removed;
+    public uint[] Devices() {
+        Pump(); if(removed) Disconnect();
+        IntPtr p = Buffer(Marshal.SizeOf(typeof(MaidEnum))); IntPtr values = IntPtr.Zero;
+        try {
+            Check(Call(module,7,7,16,p),"get Children");
+            MaidEnum e = (MaidEnum)Marshal.PtrToStructure(p,typeof(MaidEnum));
+            if(e.elements == 0) return new uint[0];
+            if(e.elements > 1024 || e.bytes != 4) throw new Exception("Unexpected MAID Children layout");
+            values = Buffer(checked((int)e.elements*4)); e.data=values; Marshal.StructureToPtr(e,p,false);
+            Check(Call(module,9,7,16,p),"get Children array");
+            uint[] result = new uint[e.elements]; for(int i=0;i<result.Length;i++) result[i]=unchecked((uint)Marshal.ReadInt32(values,i*4)); return result;
+        } finally { if(values!=IntPtr.Zero) Marshal.FreeHGlobal(values); Marshal.FreeHGlobal(p); }
+    }
+    public void Connect(uint id) {
+        if(Connected && DeviceId==id && !removed) return;
+        Disconnect(); source=Open(module,id); DeviceId=id; Model="Nikon D5600 / Type0016";
+        IntPtr p=Buffer(256);
+        try { if(Call(source,7,9,11,p)==0) Model=Marshal.PtrToStringAnsi(p); } finally { Marshal.FreeHGlobal(p); }
+    }
+    public void Disconnect() { if(source!=IntPtr.Zero) { if(LiveView) { try { SetLiveView(false); } catch {} } Close(source); source=IntPtr.Zero; } LiveView=false; removed=false; items.Clear(); Model=""; }
+    void RequireCamera() { if(!Connected || removed) throw new Exception("D5600 disconnected. Retry camera."); }
+    public void SetLiveView(bool enabled) { RequireCamera(); Set(source,0x823e,3,new IntPtr(enabled?1:0)); LiveView=enabled; }
+    public string Frame() {
+        RequireCamera(); if(!LiveView) return null;
+        IntPtr p=Buffer(Marshal.SizeOf(typeof(MaidArray))); IntPtr data=IntPtr.Zero;
+        try {
+            Check(Call(source,7,0x8247,15,p),"get live view size");
+            MaidArray a=(MaidArray)Marshal.PtrToStructure(p,typeof(MaidArray));
+            long length=(long)a.elements*a.bytes;
+            if(length<=384 || length>32*1024*1024) throw new Exception("Unexpected Type0016 live view length: "+length);
+            data=Buffer((int)length); a.data=data; Marshal.StructureToPtr(a,p,false);
+            Check(Call(source,9,0x8247,15,p),"get live view image");
+            byte[] jpeg=new byte[(int)length-384]; Marshal.Copy(IntPtr.Add(data,384),jpeg,0,jpeg.Length);
+            if(jpeg.Length<2 || jpeg[0]!=255 || jpeg[1]!=216) throw new Exception("Type0016 frame has no JPEG after its 384-byte D5600 header");
+            return Convert.ToBase64String(jpeg);
+        } finally { if(data!=IntPtr.Zero) Marshal.FreeHGlobal(data); Marshal.FreeHGlobal(p); }
+    }
+    int OnData(IntPtr reference, IntPtr info, IntPtr data) {
+        try {
+            // NkMAIDDataObjType_File = 0x10. Only file transfers are accepted.
+            if((Marshal.ReadInt32(info)&16)==0) throw new Exception("Expected MAID file data; configure camera image quality as JPEG.");
+            uint total=unchecked((uint)Marshal.ReadInt32(info,8)), start=unchecked((uint)Marshal.ReadInt32(info,12)), length=unchecked((uint)Marshal.ReadInt32(info,16));
+            if(Marshal.ReadInt32(info,20)!=0) throw new Exception("Disk-file delivery is not supported");
+            if(total==0 || total>128*1024*1024 || start>total || length>total-start) throw new Exception("Invalid MAID file chunk");
+            if(image==null) image=new byte[total];
+            if(image.Length!=total) throw new Exception("MAID file size changed during transfer");
+            Marshal.Copy(data,image,(int)start,(int)length); received+=length; return 0;
+        } catch(Exception e) { transferError=e.Message; return -1; }
+    }
+    void Start(IntPtr obj, uint cap) {
+        bool done=false; int result=0;
+        Complete completed=delegate(IntPtr o,uint c,uint p,uint t,IntPtr d,IntPtr r,int code) { result=code; done=true; };
+        completions.Add(completed); // Retain even if an abort completion arrives after timeout.
+        int initial=entry(obj,5,cap,0,IntPtr.Zero,Marshal.GetFunctionPointerForDelegate(completed),IntPtr.Zero);
+        if(initial!=0 && initial!=1) Check(initial,"CapStart 0x"+cap.ToString("X"));
+        DateTime until=DateTime.UtcNow.AddSeconds(20);
+        while(!done && DateTime.UtcNow<until) { Call(obj,0,0,0,IntPtr.Zero); Pump(); Thread.Sleep(10); }
+        if(!done) { Call(obj,12,0,0,IntPtr.Zero); throw new Exception("MAID operation timed out (capability 0x"+cap.ToString("X")+")"); }
+        GC.KeepAlive(completed); completions.Remove(completed); Check(result,"completion 0x"+cap.ToString("X"));
+    }
+    uint[] Children(IntPtr obj) {
+        IntPtr p=Buffer(Marshal.SizeOf(typeof(MaidEnum))), data=IntPtr.Zero;
+        try {
+            Check(Call(obj,7,7,16,p),"item Children"); MaidEnum e=(MaidEnum)Marshal.PtrToStructure(p,typeof(MaidEnum));
+            if(e.elements>1024 || e.bytes!=4) throw new Exception("Invalid item Children");
+            if(e.elements==0) return new uint[0];
+            data=Buffer((int)e.elements*4); e.data=data; Marshal.StructureToPtr(e,p,false); Check(Call(obj,9,7,16,p),"item Children array");
+            uint[] ids=new uint[e.elements]; for(int i=0;i<ids.Length;i++) ids[i]=unchecked((uint)Marshal.ReadInt32(data,i*4)); return ids;
+        } finally { if(data!=IntPtr.Zero) Marshal.FreeHGlobal(data); Marshal.FreeHGlobal(p); }
+    }
+    public string Capture() {
+        RequireCamera(); bool resume=LiveView;
+        try {
+            if(resume) SetLiveView(false);
+            items.Clear(); image=null; received=0; transferError=null;
+            Set(source,0x8305,3,new IntPtr(1)); // SDRAM: acquire only this shot, never a stale temp file.
+            Start(source,17);
+            DateTime until=DateTime.UtcNow.AddSeconds(10);
+            while(items.Count==0 && DateTime.UtcNow<until) { Pump(); Thread.Sleep(20); }
+            if(items.Count==0) throw new Exception("Shutter command completed but Type0016 delivered no new image item");
+            IntPtr item=Open(source,items.Dequeue());
+            try {
+                uint[] children=Children(item);
+                uint file=0; foreach(uint child in children) if((child&16)!=0) { file=child; break; }
+                if(file==0) throw new Exception("No file data object. Set D5600 image quality to JPEG (not RAW).");
+                IntPtr obj=Open(item,file);
+                try { Callback(obj,4,deliver); Start(obj,20); }
+                finally { Close(obj); }
+            } finally { Close(item); }
+            if(transferError!=null) throw new Exception(transferError);
+            if(image==null || received!=image.Length || image.Length<2 || image[0]!=255 || image[1]!=216) throw new Exception("No complete JPEG received. Set D5600 image quality to JPEG.");
+            string folder=Path.Combine(Path.GetTempPath(),"HappyPix","captures"); Directory.CreateDirectory(folder);
+            string path=Path.Combine(folder,Guid.NewGuid().ToString("N")+".jpg"); File.WriteAllBytes(path,image); return path;
+        } finally { image=null; if(resume && Connected && !removed) { try { SetLiveView(true); } catch(Exception e) { Console.Error.WriteLine("Type0016 preview restart: "+e.Message); } } }
+    }
+    public void Dispose() { if(disposed) return; disposed=true; try { Disconnect(); } finally { if(module!=IntPtr.Zero) { Close(module); module=IntPtr.Zero; } if(library!=IntPtr.Zero) FreeLibrary(library); } }
+}

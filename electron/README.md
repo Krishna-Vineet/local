@@ -19,43 +19,50 @@ hardware certification.
 - Windows spooler printing and CUPS-based printing paths where the host OS and printer driver support
   them. Verify the exact printer and camera rig before an event.
 
-### Nikon D5600 troubleshooting
+### Nikon D5600 — Type0016 SDK setup
 
-`ConnectDevice failed: 179` with `id=4294967295` / `productId=0`, or
-`Nikon SDK sees a camera but no usable USB handle`, means the SDK sees a cached camera name but not a
-usable USB handle. The bridge now re-enumerates for a few seconds before failing and prints `id`,
-`available`, and `productId` for each device. The D5600 has no separate USB-mode menu, so check:
+The D5600-specific Nikon download is **Type0016 Module SDK**. It does **not** contain
+`ControlServiceLayer.dll`. Previous instructions to search for that DLL or require a
+`D5600 profile=yes` line were incorrect for this SDK.
 
-- camera Wi-Fi and Bluetooth are **off** (SnapBridge can block USB),
-- a memory card is inserted and the camera is awake (not auto-powered-off),
-- the cable is a **data** cable (UC-E20 or equivalent), not charge-only,
-- no other app (NX Tether, Camera Control Pro, Nikon Transfer, Windows Camera) has it open,
-- Windows Device Manager lists the D5600 under **Portable devices / WPD** with Microsoft drivers. A
-  `winusb.sys` entry is normal inside that Microsoft MTP stack; the bad case is a separate
-  *Universal Serial Bus devices / WinUSB Device* entry installed by Zadig,
-- the Windows Image Acquisition service (`stisvc`) is running.
+The bridge now selects the MAID implementation automatically when `Type0016.md3` exists
+in the selected SDK directory. The unified ControlServiceLayer implementation is retained
+for other packages; it is not the D5600 integration.
 
-Then unplug/replug USB and press **Retry camera**. If the device is missing or has a driver warning,
-install Nikon NX Studio or NX Tether once to install the camera drivers, reboot, and reconnect. If it
-still appears as mass storage under *Portable Devices*, remove that device entry in Device Manager and
-re-enumerate it. If the error
-persists, send the whole `Detected:` line: `id=4294967295` is a stale SDK handle, while a real `id`
-with `available=false` points to a camera/driver session that is still busy. The bridge now uses the
-device list returned by `InitializeSDK` as its primary source, because `EnumDevices` can report the
-cached D5600 model with that sentinel handle instead of the live USB handle. If both lists show the
-sentinel, check the startup log line: `D5600 profile=yes|no`.
+1. Keep these files from Nikon's **Win/Binary Files/x64** folder together:
+   `Type0016.md3`, `NkdPTP.dll`, `NkRoyalmile.dll`, `dnssd.dll`.
+   Do not mix them with the bundled unified SDK DLLs.
+2. Close HappyPix. In Command Prompt run (substitute the actual x64 folder):
+   ```cmd
+   setx HAPPYPIX_NIKON_SDK_DIR "C:\NikonD5600SDK\Module\Win\Binary Files\x64"
+   ```
+   Start HappyPix from a new process; a terminal already open before `setx` will still
+   have the old environment. For immediate development testing in that same CMD:
+   ```cmd
+   set "HAPPYPIX_NIKON_SDK_DIR=C:\NikonD5600SDK\Module\Win\Binary Files\x64"
+   npm run dev
+   ```
+3. Set camera image quality to **JPEG** for this initial integration (not RAW/NEF).
+   Connect USB, power on the D5600, and use **Retry camera**.
+4. Open `%APPDATA%\HappyPix Booth\booth-runtime.log`. Confirm the SDK-loaded line says
+   **Type0016 MAIDEntryPoint, 64-bit process**. It must name your selected x64 folder.
+   `D5600 profile=yes/no` belongs to the old unified loader, not this MAID loader.
+5. Verify preview, one shot, repeated countdown/capture, disconnect/reconnect, and saved JPEG
+   before using at an event. A new shot is returned only after its MAID data transfer completes;
+   an old file from the temp directory is never substituted. Live view is stopped for capture
+   and restarted afterwards. RAW and camera-setting controls are not implemented by this bridge.
 
-The checked-in SDK profiles are the unified Z-series set and have **no D5600 profile**. Nikon's
-2026 unified Remote Module SDK v2 covers Z-series bodies; D5600 uses the older body-specific Remote
-SDK. Download the **D5600 Remote SDK** from Nikon's SDK download service, extract it, and set
-`HAPPYPIX_NIKON_SDK_DIR` to the extracted folder containing `ControlServiceLayer.dll` and the three
-`.config` files. Restart the booth app and confirm the log says `D5600 profile=yes`. NX Studio only
-installs camera drivers; it does not replace this SDK package.
+**Validation boundary:** this implementation requires physical Windows/D5600 verification.
+Linux typechecks and protocol checks cannot certify Nikon USB behavior. On Windows, test C#
+compilation and native structure sizes independently of the camera with:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\resources\nikon\Type0016Bridge.ps1 -SelfTest
+```
 
-Do not substitute Nikon's **Type0016 Module SDK** (`Type0016.md3`, `NkdPTP.dll`, `NkRoyalmile.dll`,
-`dnssd.dll`) for the Remote SDK. It also lists D5600 support, but it exports `MAIDEntryPoint` for a
-separate MAID client; it has no `ControlServiceLayer.dll`, so pointing
-`HAPPYPIX_NIKON_SDK_DIR` at that folder cannot boot this app's bridge.
+If Windows reports LoadLibrary error 126, keep all x64 dependencies together and install the
+Microsoft Visual C++ 2015–2022 **x64** Redistributable (the Nikon sample specifies VS 2017).
+A D5600 listed as healthy WPD is normal; `winusb.sys` inside Microsoft's MTP stack is normal.
+Do not change that driver merely because it includes WinUSB. Do not use NX Studio as an SDK fix.
 
 Other notes:
 

@@ -182,15 +182,16 @@ export class NikonAdapter extends EventEmitter {
 
     // Initialize SDK and record which native package was actually loaded; this
     // is especially useful when a camera-specific Nikon SDK is selected by env.
-    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number; hasD5600Profile?: boolean }>('init')
-    logNikon(
-      `[NikonAdapter] SDK loaded from ${sdk.sdkDir ?? 'default resources'} ` +
-      `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process, ` +
-      `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK, ` +
-      `D5600 profile=${sdk.hasD5600Profile === true ? 'yes' : 'no'})`,
+    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number; api?: string; hasD5600Profile?: boolean }>('init')
+    logNikon(sdk.api === 'MAIDEntryPoint'
+      ? `[NikonAdapter] SDK loaded from ${sdk.sdkDir} (Type0016 MAIDEntryPoint, ${sdk.processBits}-bit process)`
+      : `[NikonAdapter] SDK loaded from ${sdk.sdkDir ?? 'default resources'} ` +
+        `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process, ` +
+        `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK, ` +
+        `D5600 profile=${sdk.hasD5600Profile === true ? 'yes' : 'no'})`,
     )
     if (sdk.hasD5600Profile === false) {
-      logNikon('[NikonAdapter] Warning: the selected Nikon SDK package has no D5600 profile. Use the legacy D5600 Remote SDK package and set HAPPYPIX_NIKON_SDK_DIR to its BinaryFile directory.')
+      logNikon('[NikonAdapter] Warning: the selected Nikon SDK package has no D5600 profile. For D5600, set HAPPYPIX_NIKON_SDK_DIR to the Type0016 SDK Win/Binary Files/x64 directory.')
     }
     // Establish the baseline before polling. Without it, a camera already
     // present at startup is reported as newly added after the first poll and
@@ -473,7 +474,7 @@ export class NikonAdapter extends EventEmitter {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(new Error(`NikonAdapter command "${cmd}" timed out (${id})`))
-      }, cmd === 'init' ? 15_000 : cmd === 'connect' || cmd === 'capture' ? 12_000 : 5_000)
+      }, cmd === 'capture' ? 65_000 : cmd === 'autofocus' ? 25_000 : cmd === 'init' ? 15_000 : cmd === 'connect' ? 12_000 : 5_000)
 
       this.pending.set(id, {
         resolve: (data) => resolve(data as T),

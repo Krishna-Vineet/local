@@ -16,8 +16,8 @@ $ErrorActionPreference = 'Stop'
 # ── Determine resource directory ─────────────────────────────────────────────
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 # Allow a camera-specific Nikon SDK package to be selected without replacing the
-# SDK files that may be needed by another camera build. The directory must be
-# the SDK's BinaryFile/resource directory containing ControlServiceLayer.dll.
+# SDK files that may be needed by another camera build. The directory may contain
+# Type0016.md3 (D5600 MAID), or ControlServiceLayer.dll (unified SDK).
 $sdkDir = $scriptDir
 $sdkDirOverride = $env:HAPPYPIX_NIKON_SDK_DIR
 if ([string]::IsNullOrWhiteSpace($sdkDirOverride)) { $sdkDirOverride = $env:NIKON_SDK_DIR }
@@ -29,6 +29,11 @@ if (-not [string]::IsNullOrWhiteSpace($sdkDirOverride)) {
         [Console]::Out.WriteLine($err)
         exit 1
     }
+}
+# Body-specific Type0016 uses MAIDEntryPoint, not ControlServiceLayer.
+if (Test-Path -LiteralPath (Join-Path $sdkDir 'Type0016.md3') -PathType Leaf) {
+    & (Join-Path $scriptDir 'Type0016Bridge.ps1') -SdkDir $sdkDir
+    exit
 }
 $dllPath = Join-Path $sdkDir 'ControlServiceLayer.dll'
 

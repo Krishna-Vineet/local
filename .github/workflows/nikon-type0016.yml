@@ -1,0 +1,21 @@
+name: Nikon Type0016 bridge
+on:
+  push:
+    paths:
+      - 'electron/resources/nikon/Type0016Bridge.*'
+      - 'electron/scripts/*Type0016*'
+      - '.github/workflows/nikon-type0016.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-maid-contract:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with Windows PowerShell 5.1 and exercise mock MAID entry point
+        shell: powershell
+        run: ./electron/scripts/Test-Type0016Bridge.ps1
+      - name: Compile standalone production host and verify x64 ABI
+        shell: powershell
+        run: ./electron/resources/nikon/Type0016Bridge.ps1 -SelfTest

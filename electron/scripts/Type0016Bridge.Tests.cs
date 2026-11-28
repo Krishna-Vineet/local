@@ -7,6 +7,9 @@ public sealed partial class Type0016Bridge {
     static void Assert(bool value, string message) { if(!value) throw new Exception("MAID mock test: "+message); }
     public static void RunMockTests() {
         VerifyLayout();
+        Assert(LiveViewProhibitHelp(0x80000000u).Contains("SCENE"),"decode Nikon bit 31 as SCENE exposure mode");
+        Assert(LiveViewProhibitHelp(0x80000020u).Contains("SCENE"),"decode SCENE even with other prohibition flags");
+        Assert(LiveViewProhibitHelp(0).Length==0 && LiveViewProhibitHelp(0x20).Length==0,"do not mislabel unrelated prohibition flags as SCENE");
         byte[] jpeg={255,216,10,20,255,217};
         bool corruptFrame=false;
         bool advertiseMode=false, rejectMode=false;

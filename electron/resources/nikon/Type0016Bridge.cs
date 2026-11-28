@@ -132,6 +132,13 @@ public sealed partial class Type0016Bridge : IDisposable {
             return result==0;
         } finally { Marshal.FreeHGlobal(p); }
     }
+    static string LiveViewProhibitHelp(uint flags) {
+        // Type0016 Maid3d1.h eNkMAIDLiveViewProhibit, bit 31 (ExpModeScene).
+        // Decode only verified flags; keep the raw mask for any other condition.
+        if ((flags & 0x80000000u) != 0)
+            return "Camera is in SCENE exposure mode. Turn the physical mode dial to P, S, A, or M (P is simplest), then Retry camera. Other reported restrictions may also need resolving.";
+        return "";
+    }
     public void SetLiveView(bool enabled) {
         RequireCamera();
         uint actual; int statusResult;
@@ -157,6 +164,8 @@ public sealed partial class Type0016Bridge : IDisposable {
             string detail="Type0016 CapSet 0x823E failed: MAID result "+result+"; requested="+(enabled?"on":"off")
                 +"; cameraStatus="+(readable?actual.ToString():"unreadable ("+statusResult+")")
                 +"; LiveViewProhibit="+(haveProhibit?"0x"+prohibit.ToString("X"):"unreadable ("+prohibitResult+")");
+            string help=haveProhibit ? LiveViewProhibitHelp(prohibit) : "";
+            if(help.Length>0) detail=help+" "+detail;
             Console.Error.WriteLine("[Type0016] "+detail);
             throw new Exception(detail);
         }

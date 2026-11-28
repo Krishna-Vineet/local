@@ -59,6 +59,11 @@ The runtime log records the resolved directory and whether an override was suppl
    an old file from the temp directory is never substituted. Live view is stopped for capture
    and restarted afterwards. RAW and camera-setting controls are not implemented by this bridge.
 
+If the camera reports `LiveViewProhibit=0x80000000`, Nikon's Type0016 header defines
+that as **SCENE exposure mode** (bit 31, `ExpModeScene`). Turn the physical camera mode
+dial to **P** (or S/A/M), then retry camera/live view. This is not a Windows driver or
+SDK installation problem. The bridge now explains that flag in the displayed error.
+
 **Validation boundary:** this implementation requires physical Windows/D5600 verification.
 Linux typechecks and protocol checks cannot certify Nikon USB behavior. On Windows, test C#
 compilation and native structure sizes independently of the camera with:

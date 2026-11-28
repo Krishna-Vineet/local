@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'resources/nikon/Resolve-NikonSdk.ps1')
 $scripts = Join-Path $root 'resources/nikon'
-$sdk = Resolve-HappyPixNikonSdk -ScriptDir $scripts -Override '' -SearchRoot 'Z:\nonexistent-sdk'
+$sdk = Resolve-HappyPixNikonSdk -ScriptDir $scripts
 $expected = Join-Path $scripts 'type0016\x64'
 if ($sdk -ne $expected) { throw "Expected bundled SDK, got $sdk" }
 Add-Type @'

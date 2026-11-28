@@ -3,40 +3,36 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'resources/nikon/Resolve-NikonSdk.ps1')
 $temp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
-function Assert-Equal($actual, $expected) { if ($actual -ne $expected) { throw "Expected '$expected', got '$actual'" } }
+$oldOverride = $env:HAPPYPIX_NIKON_SDK_DIR
+$oldLegacy = $env:NIKON_SDK_DIR
 try {
-    $bundled = Join-Path $temp 'bundled'
-    $download = Join-Path $temp 'download'
-    $x64 = Join-Path $download 'Module/Win/Binary Files/x64'
-    $x86 = Join-Path $download 'Module/Win/Binary Files/x86'
-    foreach ($dir in @($bundled, $x64, $x86)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    $x64 = (Resolve-Path -LiteralPath $x64).Path
-    New-Item -ItemType File -Path (Join-Path $bundled 'ControlServiceLayer.dll') | Out-Null
-    foreach ($dir in @($x64, $x86)) { New-Item -ItemType File -Path (Join-Path $dir 'Type0016.md3') | Out-Null }
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled '' $download) $x64
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled $download '') $x64
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled $x64 '') $x64
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled $bundled $download) $bundled
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled '' (Join-Path $temp 'absent')) $bundled
-    $failed=$false
-    try { Resolve-HappyPixNikonSdk $bundled (Join-Path $temp 'absent') '' | Out-Null } catch { $failed=$true }
-    if (-not $failed) { throw 'Missing explicit SDK must fail, not silently load bundled DLLs' }
-    $other = Join-Path $download 'Other/Win/x64'
-    New-Item -ItemType Directory -Path $other -Force | Out-Null
-    New-Item -ItemType File -Path (Join-Path $other 'Type0016.md3') | Out-Null
-    $failed=$false
-    try { Resolve-HappyPixNikonSdk $bundled '' $download | Out-Null } catch { $failed=$true }
-    if (-not $failed) { throw 'Ambiguous SDK packages must not be selected arbitrarily' }
-    # Bundled SDK takes precedence even over missing/ambiguous legacy C-drive installs.
-    $local = Join-Path $bundled 'type0016/x64'
-    New-Item -ItemType Directory -Path $local -Force | Out-Null
-    New-Item -ItemType File -Path (Join-Path $local 'Type0016.md3') | Out-Null
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled '' $download) $local
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled '' (Join-Path $temp 'absent')) $local
-    Assert-Equal (Resolve-HappyPixNikonSdk $bundled $x64 $download) $x64
-    $source = [IO.File]::ReadAllText((Join-Path $root 'resources/nikon/NikonBridge.ps1'))
-    $match = [regex]::Match($source, '(?s)\$csharpCode = @''\r?\n(.*?)\r?\n''@')
-    if (-not $match.Success) { throw 'Legacy C# host source not found' }
-    Add-Type -TypeDefinition $match.Groups[1].Value -Language CSharp
-    Write-Output 'SDK selection tests and legacy C# compilation passed'
-} finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force } }
+    $scripts = Join-Path $temp 'resources/nikon'
+    $bundled = Join-Path $scripts 'type0016/x64'
+    $external = Join-Path $temp 'external'
+    New-Item -ItemType Directory -Path $bundled -Force | Out-Null
+    New-Item -ItemType Directory -Path $external -Force | Out-Null
+    $names = @('Type0016.md3', 'NkdPTP.dll', 'NkRoyalmile.dll', 'dnssd.dll')
+    foreach ($name in $names) {
+        New-Item -ItemType File -Path (Join-Path $bundled $name) | Out-Null
+        New-Item -ItemType File -Path (Join-Path $external $name) | Out-Null
+    }
+    New-Item -ItemType File -Path (Join-Path $scripts 'ControlServiceLayer.dll') | Out-Null
+    New-Item -ItemType File -Path (Join-Path $scripts 'Type0016.md3') | Out-Null
+    $env:HAPPYPIX_NIKON_SDK_DIR = $external
+    $env:NIKON_SDK_DIR = $external
+    if ((Resolve-HappyPixNikonSdk -ScriptDir $scripts) -ne $bundled) { throw 'External SDK override was not ignored' }
+    foreach ($name in $names) {
+        Remove-Item -LiteralPath (Join-Path $bundled $name)
+        $failed = $false
+        try { Resolve-HappyPixNikonSdk -ScriptDir $scripts | Out-Null } catch {
+            $failed = $_.Exception.Message.Contains('Missing bundled Nikon SDK file')
+        }
+        if (-not $failed) { throw "Missing $name must fail without a fallback" }
+        New-Item -ItemType File -Path (Join-Path $bundled $name) | Out-Null
+    }
+    Write-Output 'Bundled-only SDK selection tests passed; overrides and fallbacks disabled'
+} finally {
+    $env:HAPPYPIX_NIKON_SDK_DIR = $oldOverride
+    $env:NIKON_SDK_DIR = $oldLegacy
+    if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
+}

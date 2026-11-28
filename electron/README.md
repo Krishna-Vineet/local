@@ -25,25 +25,19 @@ The D5600-specific Nikon download is **Type0016 Module SDK**. It does **not** co
 `ControlServiceLayer.dll`. Previous instructions to search for that DLL or require a
 `D5600 profile=yes` line were incorrect for this SDK.
 
-The bridge now selects the MAID implementation automatically when `Type0016.md3` exists
-in the selected SDK directory. The unified ControlServiceLayer implementation is retained
-for other packages; it is not the D5600 integration.
+The production bridge uses only the bundled Type0016 MAID implementation.
+ControlServiceLayer and universal-engine SDK fallbacks are disabled.
 
 The matching **Type0016 Module SDK Revision 13 x64 binaries are bundled** in
 `electron/resources/nikon/type0016/x64` (Nikon redistribution authorized by the project owner).
 They stay separate from the older unified SDK DLLs. A SHA-256/size manifest and the original
 Nikon ReadMe are included; `npm run verify:nikon-bundle` checks integrity and x64 PE headers.
 
-SDK selection order:
-1. Explicit `HAPPYPIX_NIKON_SDK_DIR` (or `NIKON_SDK_DIR`) override, if set.
-2. Bundled `resources/nikon/type0016/x64` — works in source and in installed app resources.
-3. Legacy Type0016 directly beside the scripts, then the old `C:\NikonD5600SDK` discovery,
-   then the unified SDK fallback. These are compatibility paths, not new-install requirements.
-
-No C-drive SDK extraction is needed. Remove old environment overrides if you want the bundled
-copy; an explicit missing override deliberately errors rather than silently switching SDKs.
-The runtime log records the selected path. After updating, confirm it ends in
-`resources\nikon\type0016\x64` before removing your old external SDK folder.
+The Windows camera path loads **only** `resources/nikon/type0016/x64` next to the
+bundled bridge scripts. There are no environment overrides, external SDK searches,
+ControlServiceLayer fallback, or universal camera-engine fallback. Missing bundled files
+produce an error rather than selecting another SDK. Legacy binaries still in resources
+are not used by this entry point.
 
 #### Build / distribute on Windows
 

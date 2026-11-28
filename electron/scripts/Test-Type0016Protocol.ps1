@@ -24,13 +24,20 @@ try {
     & cl /nologo /LD /MT /EHsc "/Fo$temp/fixture.obj" "/Fe$temp/Type0016.md3" $fixture /link "/OUT:$temp/Type0016.md3"
     if ($LASTEXITCODE -ne 0) { throw 'Native protocol fixture build failed' }
     foreach ($file in @('NkdPTP.dll','NkRoyalmile.dll','dnssd.dll')) { New-Item -ItemType File -Path (Join-Path $temp $file) | Out-Null }
+    $staged = Join-Path $temp 'app-resources'
+    $sdk = Join-Path $staged 'type0016/x64'
+    New-Item -ItemType Directory -Path $sdk -Force | Out-Null
+    Copy-Item (Join-Path $temp '*.md3') $sdk
+    Copy-Item (Join-Path $temp '*.dll') $sdk
+    foreach ($name in @('NikonBridge.ps1', 'Type0016Bridge.ps1', 'Type0016Bridge.cs', 'Resolve-NikonSdk.ps1')) {
+        Copy-Item (Join-Path $root "resources/nikon/$name") $staged
+    }
     foreach ($script in @('Type0016Bridge.ps1', 'NikonBridge.ps1')) {
         $info = New-Object Diagnostics.ProcessStartInfo
         $info.FileName = 'powershell.exe'
-        $scriptPath = Join-Path $root "resources/nikon/$script"
+        $scriptPath = Join-Path $staged $script
         $info.Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`""
         if ($script -eq 'Type0016Bridge.ps1') { $info.Arguments += " -SdkDir `"$temp`"" }
-        $info.EnvironmentVariables['HAPPYPIX_NIKON_SDK_DIR'] = $temp
         $info.UseShellExecute = $false
         $info.RedirectStandardInput = $true
         $info.RedirectStandardOutput = $true
@@ -60,7 +67,7 @@ try {
         $process.Dispose(); $process = $null
     }
     # Force a real LoadLibrary failure; it must survive the wrapper as exit 1 + JSON/stderr.
-    [IO.File]::WriteAllText((Join-Path $temp 'Type0016.md3'), 'invalid native module')
+    [IO.File]::WriteAllText((Join-Path $sdk 'Type0016.md3'), 'invalid native module')
     $process = [Diagnostics.Process]::Start($info) # last info launches NikonBridge.ps1
     $stdout = $process.StandardOutput.ReadToEndAsync()
     $stderr = $process.StandardError.ReadToEndAsync()

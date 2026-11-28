@@ -41,11 +41,22 @@ beforeEach(() => {
 afterEach(async () => {
   await adapter.stop()
   Object.defineProperty(process, 'platform', platform)
+  vi.unstubAllEnvs()
   vi.useRealTimers()
 })
 function ready() { child.line({ id: 0, ok: true, data: { ready: true } }) }
 
 describe('Nikon bridge startup lifecycle', () => {
+  it('ignores alternate engine selection and uses only the app resource bridge', async () => {
+    vi.stubEnv('HAPPYPIX_CAMERA_ENGINE', 'universal')
+    vi.stubEnv('HAPPYPIX_NIKON_SDK_DIR', 'C:/external-sdk')
+    const starting = adapter.start()
+    ready()
+    await starting
+    const args = mocks.spawn.mock.calls[0][1] as string[]
+    expect(args[args.indexOf('-File') + 1].replaceAll('\\', '/')).toBe('/app/resources/nikon/NikonBridge.ps1')
+  })
+
   it('preserves and logs the native startup error instead of timing out connect', async () => {
     const starting = adapter.start()
     const failed = expect(starting).rejects.toThrow('LoadLibrary failed (Windows 126)')

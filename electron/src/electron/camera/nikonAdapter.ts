@@ -167,9 +167,7 @@ export class NikonAdapter extends EventEmitter {
       windowsHide: true,
       env: {
         ...process.env,
-        ...(process.env.HAPPYPIX_NIKON_SDK_DIR || process.env.NIKON_SDK_DIR
-          ? { HAPPYPIX_NIKON_SDK_DIR: process.env.HAPPYPIX_NIKON_SDK_DIR || process.env.NIKON_SDK_DIR }
-          : {}),
+
       },
     })
 
@@ -215,19 +213,8 @@ export class NikonAdapter extends EventEmitter {
       this.once('bridge_failure', onFailure)
     })
 
-    // Initialize SDK and record which native package was actually loaded; this
-    // is especially useful when a camera-specific Nikon SDK is selected by env.
-    const sdk = await this._send<{ sdkDir?: string; sdkVersion?: string; processBits?: number; initialDeviceCount?: number; api?: string; hasD5600Profile?: boolean }>('init')
-    logNikon(sdk.api === 'MAIDEntryPoint'
-      ? `[NikonAdapter] SDK loaded from ${sdk.sdkDir} (Type0016 MAIDEntryPoint, ${sdk.processBits}-bit process)`
-      : `[NikonAdapter] SDK loaded from ${sdk.sdkDir ?? 'default resources'} ` +
-        `(ControlServiceLayer ${sdk.sdkVersion ?? 'unknown'}, ${sdk.processBits ?? 'unknown'}-bit process, ` +
-        `${sdk.initialDeviceCount ?? 0} device(s) from InitializeSDK, ` +
-        `D5600 profile=${sdk.hasD5600Profile === true ? 'yes' : 'no'})`,
-    )
-    if (sdk.hasD5600Profile === false) {
-      logNikon('[NikonAdapter] Warning: the selected Nikon SDK package has no D5600 profile. For D5600, set HAPPYPIX_NIKON_SDK_DIR to the Type0016 SDK Win/Binary Files/x64 directory.')
-    }
+    const sdk = await this._send<{ sdkDir?: string; processBits?: number }>('init')
+    logNikon(`[NikonAdapter] SDK loaded from ${sdk.sdkDir} (Type0016 MAIDEntryPoint, ${sdk.processBits}-bit process)`)
     // Establish the baseline before polling. Without it, a camera already
     // present at startup is reported as newly added after the first poll and
     // can trigger a second ConnectDevice call while initial auto-connect runs.
@@ -431,39 +418,12 @@ export class NikonAdapter extends EventEmitter {
   private _resolveScript(): { scriptPath: string; isUniversal: boolean } {
     const appDir = typeof app?.getAppPath === 'function' ? app.getAppPath() : process.cwd()
 
-    const sdkCandidates = [
-      app.isPackaged
-        ? path.join(process.resourcesPath, 'resources', 'nikon', 'NikonBridge.ps1')
-        : path.join(appDir, 'resources', 'nikon', 'NikonBridge.ps1'),
-      path.resolve(process.cwd(), 'resources', 'nikon', 'NikonBridge.ps1'),
-      path.resolve(process.cwd(), 'electron', 'resources', 'nikon', 'NikonBridge.ps1'),
-    ]
-    const universalCandidates = [
-      app.isPackaged
-        ? path.join(process.resourcesPath, 'resources', 'camera-engine', 'UniversalCameraBridge.ps1')
-        : path.join(appDir, 'resources', 'camera-engine', 'UniversalCameraBridge.ps1'),
-      path.resolve(process.cwd(), 'resources', 'camera-engine', 'UniversalCameraBridge.ps1'),
-      path.resolve(process.cwd(), 'electron', 'resources', 'camera-engine', 'UniversalCameraBridge.ps1'),
-    ]
-
-    // The bundled Nikon Remote SDK is the only path that gives D5600 Live View
-    // and SDK capture. The universal engine can fall back to Windows MTP,
-    // which cannot do either. Keep it as an explicit opt-in/fallback.
-    const preferUniversal = process.env.HAPPYPIX_CAMERA_ENGINE?.toLowerCase() === 'universal'
-    const ordered = preferUniversal
-      ? [...universalCandidates.map((p) => ({ path: p, universal: true })), ...sdkCandidates.map((p) => ({ path: p, universal: false }))]
-      : [...sdkCandidates.map((p) => ({ path: p, universal: false })), ...universalCandidates.map((p) => ({ path: p, universal: true }))]
-
-    for (const candidate of ordered) {
-      if (fs.existsSync(candidate.path)) {
-        return { scriptPath: candidate.path, isUniversal: candidate.universal }
-      }
-    }
-
-    const defaultBase = app.isPackaged
+    const base = app.isPackaged
       ? path.join(process.resourcesPath, 'resources', 'nikon')
       : path.join(appDir, 'resources', 'nikon')
-    return { scriptPath: path.join(defaultBase, 'NikonBridge.ps1'), isUniversal: false }
+    const scriptPath = path.join(base, 'NikonBridge.ps1')
+    if (!fs.existsSync(scriptPath)) throw new Error(`Missing bundled Nikon bridge: ${scriptPath}. Restore the app resources; fallback engines are disabled.`)
+    return { scriptPath, isUniversal: false }
   }
 
   private _resolveRemoteBaseUrl(): string | null {

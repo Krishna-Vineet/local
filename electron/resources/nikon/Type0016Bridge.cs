@@ -1,5 +1,5 @@
 // Nikon Type0016 MAID client. Layouts follow Maid3.h (#pragma pack(push,2)).
-// Vendor SDK binaries remain user-supplied; this file contains no Nikon source.
+// Nikon SDK binaries ship separately in resources/nikon/type0016/x64.
 using System;
 using System.IO;
 using System.Collections.Generic;

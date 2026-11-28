@@ -2,7 +2,13 @@ name: Nikon Type0016 bridge
 on:
   push:
     paths:
-      - 'electron/resources/nikon/*.ps1'
+      - 'electron/resources/nikon/**'
+      - 'electron/electron-builder.json'
+      - 'electron/scripts/*pack.cjs'
+      - 'electron/scripts/verify-nikon-bundle.cjs'
+      - 'electron/scripts/Prepare-WindowsRuntime.ps1'
+      - 'electron/scripts/Test-BundledNikon.ps1'
+      - 'electron/scripts/windows-prerequisites.nsh'
       - 'electron/resources/nikon/Type0016Bridge.cs'
       - 'electron/scripts/*Type0016*'
       - 'electron/scripts/Test-NikonSdkSelection.ps1'
@@ -27,3 +33,9 @@ jobs:
       - name: Test actual PowerShell/native transport and startup error propagation
         shell: powershell
         run: ./electron/scripts/Test-Type0016Protocol.ps1
+      - name: Verify bundled Nikon binaries and load the real module without a camera
+        shell: powershell
+        run: |
+          node ./electron/scripts/verify-nikon-bundle.cjs
+          ./electron/scripts/Prepare-WindowsRuntime.ps1
+          ./electron/scripts/Test-BundledNikon.ps1

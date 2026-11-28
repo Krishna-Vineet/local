@@ -47,3 +47,10 @@ __pycache__/
 backend/uploads/
 website/dist/
 crm/dist/
+
+# Build-downloaded Microsoft prerequisite (signature verified before packaging).
+electron/resources/runtime/*.exe
+electron/resources/runtime/*.download
+# Per-installation state and credentials must never ship in the app.
+electron/**/booth-state.json
+electron/**/device-identity.json

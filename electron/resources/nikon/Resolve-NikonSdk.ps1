@@ -24,6 +24,9 @@ function Resolve-HappyPixNikonSdk {
         if (Test-Path -LiteralPath (Join-Path $selected 'ControlServiceLayer.dll') -PathType Leaf) { return $selected }
         throw "No supported SDK in $selected. Select the Type0016 Win/Binary Files/x64 folder, or its extracted parent folder."
     }
+    # Keep the Type0016 DLL set isolated from the legacy unified SDK files.
+    $bundled = Join-Path $ScriptDir 'type0016\x64'
+    if (Test-Path -LiteralPath (Join-Path $bundled 'Type0016.md3') -PathType Leaf) { return $bundled }
     if (Test-Path -LiteralPath (Join-Path $ScriptDir 'Type0016.md3') -PathType Leaf) { return $ScriptDir }
     if (-not [string]::IsNullOrWhiteSpace($SearchRoot)) {
         $maid = Find-HappyPixType0016 -Root $SearchRoot

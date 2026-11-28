@@ -1,0 +1,23 @@
+{
+  "package": "Nikon Type0016 Module SDK",
+  "architecture": "x64",
+  "source": "User-provided D5600 SDK via connected Google Drive, Module/Win/Binary Files/x64",
+  "files": {
+    "NkRoyalmile.dll": {
+      "bytes": 128856,
+      "sha256": "0707a460db61138c836e5a7ecc0c89c47a62b4736b4ba4731eb6b7110defb381"
+    },
+    "NkdPTP.dll": {
+      "bytes": 76128,
+      "sha256": "14ea9b383dcdb7e9dc72ff073c11b9a11401301e302f61247337b41f5d977251"
+    },
+    "Type0016.md3": {
+      "bytes": 900448,
+      "sha256": "19404acb363e24a0aa8dd35e741d03b1d047df87e3b55f5d84d75fe5e6212ec1"
+    },
+    "dnssd.dll": {
+      "bytes": 151384,
+      "sha256": "be6ef8c65a9cd018b792ea327f1aacd5f086c2201a5aacbd84bcd39a58b41ec7"
+    }
+  }
+}

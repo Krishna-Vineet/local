@@ -6,7 +6,10 @@
     "owner": "Krishna-Vineet",
     "repo": "happypix-releases"
   },
-  "files": ["dist-electron", "dist-react"],
+  "files": [
+    "dist-electron",
+    "dist-react"
+  ],
   "extraResources": [
     "dist-electron/preload.cjs",
     {
@@ -35,11 +38,15 @@
     "target": [
       {
         "target": "nsis",
-        "arch": ["x64"]
+        "arch": [
+          "x64"
+        ]
       },
       {
         "target": "zip",
-        "arch": ["x64"]
+        "arch": [
+          "x64"
+        ]
       }
     ]
   },
@@ -50,6 +57,8 @@
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "HappyPix Booth",
-    "runAfterFinish": true
-  }
+    "runAfterFinish": true,
+    "include": "scripts/windows-prerequisites.nsh"
+  },
+  "beforePack": "scripts/before-pack.cjs"
 }

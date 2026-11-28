@@ -19,7 +19,9 @@
     "dist:linux": "npm run transpile:electron && npm run build:react && electron-builder --linux --x64",
     "typecheck": "tsc -b --pretty",
     "verify": "npm run typecheck && npm run lint && npm test && npm run transpile:electron && npm run build:react",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify:nikon-bundle": "node scripts/verify-nikon-bundle.cjs",
+    "setup:windows-runtime": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Prepare-WindowsRuntime.ps1"
   },
   "dependencies": {
     "@fontsource-variable/fredoka": "^5.3.0",

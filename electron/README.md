@@ -29,35 +29,61 @@ The bridge now selects the MAID implementation automatically when `Type0016.md3`
 in the selected SDK directory. The unified ControlServiceLayer implementation is retained
 for other packages; it is not the D5600 integration.
 
-With no environment override, the Windows loader now searches only `C:\NikonD5600SDK`
-for `Type0016.md3` in an `x64` directory before considering the bundled unified SDK.
-You can also set `HAPPYPIX_NIKON_SDK_DIR` to the extracted SDK root: it resolves the nested
-`Module/Win/Binary Files/x64` folder automatically. Multiple x64 packages produce an explicit
-selection error instead of choosing one arbitrarily. An explicit override always wins.
-The runtime log records the resolved directory and whether an override was supplied.
+The matching **Type0016 Module SDK Revision 13 x64 binaries are bundled** in
+`electron/resources/nikon/type0016/x64` (Nikon redistribution authorized by the project owner).
+They stay separate from the older unified SDK DLLs. A SHA-256/size manifest and the original
+Nikon ReadMe are included; `npm run verify:nikon-bundle` checks integrity and x64 PE headers.
 
-1. Keep these files from Nikon's **Win/Binary Files/x64** folder together:
-   `Type0016.md3`, `NkdPTP.dll`, `NkRoyalmile.dll`, `dnssd.dll`.
-   Do not mix them with the bundled unified SDK DLLs.
-2. Close HappyPix. In Command Prompt run (substitute the actual x64 folder):
-   ```cmd
-   setx HAPPYPIX_NIKON_SDK_DIR "C:\NikonD5600SDK\Module\Win\Binary Files\x64"
-   ```
-   Start HappyPix from a new process; a terminal already open before `setx` will still
-   have the old environment. For immediate development testing in that same CMD:
-   ```cmd
-   set "HAPPYPIX_NIKON_SDK_DIR=C:\NikonD5600SDK\Module\Win\Binary Files\x64"
-   npm run dev
-   ```
-3. Set camera image quality to **JPEG** for this initial integration (not RAW/NEF).
-   Connect USB, power on the D5600, and use **Retry camera**.
-4. Open `%APPDATA%\HappyPix Booth\booth-runtime.log`. Confirm the SDK-loaded line says
-   **Type0016 MAIDEntryPoint, 64-bit process**. It must name your selected x64 folder.
-   `D5600 profile=yes/no` belongs to the old unified loader, not this MAID loader.
-5. Verify preview, one shot, repeated countdown/capture, disconnect/reconnect, and saved JPEG
-   before using at an event. A new shot is returned only after its MAID data transfer completes;
-   an old file from the temp directory is never substituted. Live view is stopped for capture
-   and restarted afterwards. RAW and camera-setting controls are not implemented by this bridge.
+SDK selection order:
+1. Explicit `HAPPYPIX_NIKON_SDK_DIR` (or `NIKON_SDK_DIR`) override, if set.
+2. Bundled `resources/nikon/type0016/x64` — works in source and in installed app resources.
+3. Legacy Type0016 directly beside the scripts, then the old `C:\NikonD5600SDK` discovery,
+   then the unified SDK fallback. These are compatibility paths, not new-install requirements.
+
+No C-drive SDK extraction is needed. Remove old environment overrides if you want the bundled
+copy; an explicit missing override deliberately errors rather than silently switching SDKs.
+The runtime log records the selected path. After updating, confirm it ends in
+`resources\nikon\type0016\x64` before removing your old external SDK folder.
+
+#### Build / distribute on Windows
+
+```cmd
+cd electron
+npm ci
+npm run dist:win
+```
+
+Build on Windows x64. The `beforePack` hook verifies the bundled Nikon package and downloads
+Microsoft's Visual C++ x64 redistributable from its official Microsoft endpoint, checking its
+Authenticode signature. It is cached under `resources/runtime/VC_redist.x64.exe` (not committed).
+A cached file must still pass signature verification. **The build machine needs internet on the
+first build; downloaded prerequisites are included in the resulting installer and ZIP.**
+
+The NSIS installer runs that prerequisite automatically, handles already-installed/newer versions
+and reboot-required outcomes, and reports failures. Windows may ask for administrator approval.
+The ZIP distribution does not run an installer: run
+`resources\resources\runtime\Install-runtime.cmd` once if the runtime is absent.
+For source development, run `npm run setup:windows-runtime`, then
+`resources\runtime\Install-runtime.cmd` once before `npm run dev` on a fresh Windows PC.
+Windows PowerShell 5.1/.NET Framework and Windows USB support remain OS prerequisites;
+printer-specific drivers and non-Nikon SDKs are not added by this change.
+
+#### Pairing and state
+
+All pairing, identity, settings-cache and state-management **code** already lives in Electron.
+Each new PC pairs through the normal login flow and creates its own device identity and writable
+state in `%APPDATA%\HappyPix Booth`. Updates keep the existing installation state. Credentials,
+device tokens, guest photos, upload queues, logs, and your machine's actual saved state are **not**
+installer assets and must not be copied into source/resources. Never clone a booth identity to a
+friend's PC. Keep the user-data folder; removing the old external SDK does not remove pairing.
+
+#### Hardware acceptance
+
+Set D5600 image quality to JPEG, extend a retractable lens, choose P/S/A/M exposure mode and
+connect USB. Confirm the SDK-loaded log says **Type0016 MAIDEntryPoint, 64-bit process**, with
+the bundled folder. Test preview, repeated countdown/capture, disconnect/reconnect and saved
+JPEGs before an event. No stale photo is substituted; preview stops for capture and resumes
+afterwards. RAW and camera-setting controls are not implemented by this bridge.
 
 If the camera reports `LiveViewProhibit=0x80000000`, Nikon's Type0016 header defines
 that as **SCENE exposure mode** (bit 31, `ExpModeScene`). Turn the physical camera mode

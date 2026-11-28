@@ -27,6 +27,13 @@ try {
     $failed=$false
     try { Resolve-HappyPixNikonSdk $bundled '' $download | Out-Null } catch { $failed=$true }
     if (-not $failed) { throw 'Ambiguous SDK packages must not be selected arbitrarily' }
+    # Bundled SDK takes precedence even over missing/ambiguous legacy C-drive installs.
+    $local = Join-Path $bundled 'type0016/x64'
+    New-Item -ItemType Directory -Path $local -Force | Out-Null
+    New-Item -ItemType File -Path (Join-Path $local 'Type0016.md3') | Out-Null
+    Assert-Equal (Resolve-HappyPixNikonSdk $bundled '' $download) $local
+    Assert-Equal (Resolve-HappyPixNikonSdk $bundled '' (Join-Path $temp 'absent')) $local
+    Assert-Equal (Resolve-HappyPixNikonSdk $bundled $x64 $download) $x64
     $source = [IO.File]::ReadAllText((Join-Path $root 'resources/nikon/NikonBridge.ps1'))
     $match = [regex]::Match($source, '(?s)\$csharpCode = @''\r?\n(.*?)\r?\n''@')
     if (-not $match.Success) { throw 'Legacy C# host source not found' }

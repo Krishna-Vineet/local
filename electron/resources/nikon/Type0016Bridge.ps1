@@ -3,7 +3,9 @@
 param([string]$SdkDir, [switch]$SelfTest)
 $ErrorActionPreference = 'Stop'
 $camera = $null
+$phase = 'compiling C# host'
 try {
+    [Console]::Error.WriteLine("[Type0016] $phase")
     Add-Type -Path (Join-Path $PSScriptRoot 'Type0016Bridge.cs')
     [Type0016Bridge]::VerifyLayout()
     if ($SelfTest) { Write-Output 'Type0016 C# compilation and MAID x64 ABI checks passed'; return }
@@ -11,7 +13,11 @@ try {
     foreach ($name in @('Type0016.md3','NkdPTP.dll','NkRoyalmile.dll','dnssd.dll')) {
         if (-not (Test-Path -LiteralPath (Join-Path $SdkDir $name) -PathType Leaf)) { throw "Missing Type0016 x64 dependency: $name in $SdkDir" }
     }
-    $camera = New-Object Type0016Bridge($SdkDir)
+    $phase = "loading Type0016 module from $SdkDir"
+    [Console]::Error.WriteLine("[Type0016] $phase")
+    $camera = [Type0016Bridge]::new($SdkDir)
+    $phase = 'command loop'
+    [Console]::Error.WriteLine('[Type0016] Module initialized; sending ready handshake')
     [Console]::Out.WriteLine('{"id":0,"ok":true,"data":{"ready":true}}')
     [Console]::Out.Flush()
     $running = $true
@@ -19,7 +25,7 @@ try {
         $read = [Type0016Bridge]::ReadCommand()
         while (-not $read.IsCompleted) { $camera.Pump(); Start-Sleep -Milliseconds 20 }
         $line = $read.GetAwaiter().GetResult()
-        if ($null -eq $line) { break }
+        if ($null -eq $line) { [Console]::Error.WriteLine('[Type0016] stdin closed; shutting down'); break }
         $requestId = 0
         try {
             $request = $line | ConvertFrom-Json
@@ -67,6 +73,14 @@ try {
     }
 } catch {
     if ($SelfTest) { throw }
-    [Console]::Out.WriteLine((@{ id=0; ok=$false; error=$_.Exception.Message } | ConvertTo-Json -Compress))
+    $detail = "Type0016 startup/runtime failure while ${phase}: $($_.Exception.Message)"
+    [Console]::Error.WriteLine("[Type0016] FATAL: $detail")
+    [Console]::Error.WriteLine($_.Exception.ToString())
+    [Console]::Out.WriteLine((@{ id=0; ok=$false; error=$detail } | ConvertTo-Json -Compress))
     [Console]::Out.Flush()
-} finally { if ($null -ne $camera) { $camera.Dispose() } }
+    exit 1
+} finally {
+    if ($null -ne $camera) {
+        try { $camera.Dispose() } catch { [Console]::Error.WriteLine("[Type0016] cleanup failed: $($_.Exception.Message)") }
+    }
+}

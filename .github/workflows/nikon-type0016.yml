@@ -24,3 +24,6 @@ jobs:
       - name: Test SDK discovery and legacy-loader compilation
         shell: powershell
         run: ./electron/scripts/Test-NikonSdkSelection.ps1
+      - name: Test actual PowerShell/native transport and startup error propagation
+        shell: powershell
+        run: ./electron/scripts/Test-Type0016Protocol.ps1

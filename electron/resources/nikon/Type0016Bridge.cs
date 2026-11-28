@@ -42,14 +42,16 @@ public sealed partial class Type0016Bridge : IDisposable {
         VerifyLayout();
         if (IntPtr.Size != 8) throw new Exception("Type0016 requires 64-bit PowerShell and the SDK x64 binaries.");
         SetDllDirectory(folder);
+        Console.Error.WriteLine("[Type0016] LoadLibrary Type0016.md3");
         library = LoadLibrary(Path.Combine(folder, "Type0016.md3"));
         if (library == IntPtr.Zero) throw new Exception("Type0016 LoadLibrary failed (Windows " + Marshal.GetLastWin32Error() + "). Keep all four x64 SDK files together and install Microsoft Visual C++ 2015-2022 x64 Redistributable.");
+        Console.Error.WriteLine("[Type0016] Module loaded; resolving MAIDEntryPoint");
         IntPtr proc = GetProcAddress(library, "MAIDEntryPoint");
         if (proc == IntPtr.Zero) { FreeLibrary(library); throw new Exception("Type0016.md3 has no MAIDEntryPoint export."); }
         entry = (Entry)Marshal.GetDelegateForFunctionPointer(proc, typeof(Entry));
         events = OnEvent; deliver = OnData;
         try { module = Open(IntPtr.Zero, 0); Set(module, 0x8101, 3, new IntPtr(1)); }
-        catch { Dispose(); throw; }
+        catch { try { Dispose(); } catch(Exception cleanup) { Console.Error.WriteLine("[Type0016] Initialization cleanup: "+cleanup.Message); } throw; }
     }
     static IntPtr Buffer(int size) { IntPtr p = Marshal.AllocHGlobal(size); Marshal.Copy(new byte[size], 0, p, size); return p; }
     int Call(IntPtr obj, uint cmd, uint cap, uint type, IntPtr data) { return entry(obj,cmd,cap,type,data,IntPtr.Zero,IntPtr.Zero); }
@@ -73,9 +75,13 @@ public sealed partial class Type0016Bridge : IDisposable {
     public void Autofocus() { RequireCamera(); Start(source,30); }
     IntPtr Open(IntPtr parent, uint id) {
         IntPtr p = Buffer(Marshal.SizeOf(typeof(MaidObject)));
-        try { Check(Call(parent,1,id,17,p),"Open " + id); }
+        try {
+            Console.Error.WriteLine("[Type0016] MAID Open id="+id+" parent="+parent);
+            Check(Call(parent,1,id,17,p),"Open " + id);
+            Console.Error.WriteLine("[Type0016] MAID Open completed; reading capabilities for id="+id);
+        }
         catch { Marshal.FreeHGlobal(p); throw; }
-        try { if(Supports(p,3,4)) Callback(p,3,events); return p; }
+        try { if(Supports(p,3,4)) Callback(p,3,events); Console.Error.WriteLine("[Type0016] Object ready id="+id); return p; }
         catch { Close(p); throw; }
     }
     void Close(IntPtr p) { if(p == IntPtr.Zero) return; try { Call(p,2,0,0,IntPtr.Zero); } finally { Marshal.FreeHGlobal(p); } }

@@ -31,8 +31,9 @@ try {
 }
 # Body-specific Type0016 uses MAIDEntryPoint, not ControlServiceLayer.
 if (Test-Path -LiteralPath (Join-Path $sdkDir 'Type0016.md3') -PathType Leaf) {
+    $global:LASTEXITCODE = 0
     & (Join-Path $scriptDir 'Type0016Bridge.ps1') -SdkDir $sdkDir
-    exit
+    exit $LASTEXITCODE
 }
 $dllPath = Join-Path $sdkDir 'ControlServiceLayer.dll'
 

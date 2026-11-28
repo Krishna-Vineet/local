@@ -91,6 +91,8 @@ export class NikonAdapter extends EventEmitter {
   private proc: ChildProcess | null = null
   private pending = new Map<number, Pending>()
   private nextId = 1
+  private starting: Promise<void> | null = null
+  private lastFailure: Error | null = null
   private _ready = false
   private _destroyed = false
   /** Configured on Mac Electron to control a Windows USB host over the LAN. */
@@ -105,7 +107,31 @@ export class NikonAdapter extends EventEmitter {
 
   /** Start the bridge process. Resolves when the bridge signals ready. */
   async start(): Promise<void> {
+    if (this.starting) return this.starting
     if (this._ready) return
+    this.lastFailure = null
+    this._destroyed = false
+    this.lineBuffer = ''
+    const operation = this._startBridge()
+    this.starting = operation
+    try {
+      await operation
+    } catch (reason) {
+      const error = this.lastFailure ?? (reason instanceof Error ? reason : new Error(String(reason)))
+      this.lastFailure = error
+      this._ready = false
+      this._stopWatch()
+      const failed = this.proc
+      this.proc = null
+      if (failed && failed.exitCode === null && !failed.killed) failed.kill()
+      logNikon('[NikonAdapter] Startup failed:', error.message)
+      throw error
+    } finally {
+      if (this.starting === operation) this.starting = null
+    }
+  }
+
+  private async _startBridge(): Promise<void> {
 
     if (process.platform !== 'win32') {
       const remoteBase = this._resolveRemoteBaseUrl()
@@ -147,8 +173,9 @@ export class NikonAdapter extends EventEmitter {
       },
     })
 
+    const child = this.proc
     this.proc.stdout!.setEncoding('utf8')
-    this.proc.stdout!.on('data', (chunk: string) => this._onData(chunk))
+    this.proc.stdout!.on('data', (chunk: string) => { if (this.proc === child) this._onData(chunk) })
 
     this.proc.stderr!.setEncoding('utf8')
     this.proc.stderr!.on('data', (data: string) => {
@@ -156,28 +183,36 @@ export class NikonAdapter extends EventEmitter {
       if (trimmed) logNikon('[NikonAdapter] stderr:', trimmed)
     })
 
-    this.proc.on('error', (err) => {
-      const message = `Unable to launch Nikon PowerShell bridge: ${err.message}`
-      logNikon('[NikonAdapter]', message)
-      this._ready = false
-      this._rejectAll(new Error(message))
-      this._stopWatch()
-      this.emit('error', new Error(message))
+    this.proc.stdin!.on('error', (error) => {
+      if (this.proc === child && !this._destroyed) this._bridgeFailure(error)
     })
 
-    this.proc.on('exit', (code) => {
+    this.proc.on('error', (err) => {
+      if (this.proc !== child) return
+      this._bridgeFailure(new Error(`Unable to launch Nikon PowerShell bridge: ${err.message}`))
+    })
+
+    this.proc.on('close', (code) => {
+      if (this.proc !== child) return
       logNikon(`[NikonAdapter] Bridge exited with code ${code}`)
-      this._ready = false
-      this._rejectAll(new Error(`Nikon bridge exited (code ${code})`))
-      this._stopWatch()
+      const error = this.lastFailure ?? new Error(`Nikon bridge exited before completing requests (code ${code}). See [Type0016] lines in booth-runtime.log.`)
+      this.proc = null
+      this._bridgeFailure(error)
       if (!this._destroyed) this.emit('disconnected', code)
     })
 
-    // Wait for the ready handshake (id=0)
+    // A child that exits before ready must reject now, not after a connect timeout.
     await new Promise<void>((resolve, reject) => {
-      const tid = setTimeout(() => reject(new Error('NikonBridge start timeout (10s)')), 10_000)
-      this.once('ready', () => { clearTimeout(tid); resolve() })
-      this.once('error', (e: Error) => { clearTimeout(tid); reject(e) })
+      const cleanup = () => {
+        clearTimeout(tid)
+        this.off('ready', onReady)
+        this.off('bridge_failure', onFailure)
+      }
+      const onReady = () => { cleanup(); resolve() }
+      const onFailure = (error: Error) => { cleanup(); reject(error) }
+      const tid = setTimeout(() => onFailure(new Error('NikonBridge start timeout (30s). See [Type0016] startup stage in booth-runtime.log.')), 30_000)
+      this.once('ready', onReady)
+      this.once('bridge_failure', onFailure)
     })
 
     // Initialize SDK and record which native package was actually loaded; this
@@ -202,6 +237,7 @@ export class NikonAdapter extends EventEmitter {
     } catch (err) {
       logNikon('[NikonAdapter] Initial device enumeration unavailable:', err)
     }
+    if (this.lastFailure) throw this.lastFailure
     this._startWatch()
   }
 
@@ -242,6 +278,7 @@ export class NikonAdapter extends EventEmitter {
       if (!status.connected) throw new Error('Nikon camera is not connected to the Windows host.')
       return { connected: true, name: String(status.model || 'Nikon camera'), id: deviceId ?? 0 }
     }
+    await this.start()
     return this._send('connect', deviceId === undefined ? undefined : { deviceId })
   }
 
@@ -463,10 +500,21 @@ export class NikonAdapter extends EventEmitter {
     return data as T
   }
 
+  private _bridgeFailure(error: Error): void {
+    this.lastFailure = error
+    this._ready = false
+    this._stopWatch()
+    this._rejectAll(error)
+    logNikon('[NikonAdapter] Bridge failure:', error.message)
+    this.emit('bridge_failure', error)
+    // EventEmitter's special 'error' event throws if nobody subscribes.
+    if (this.listenerCount('error') > 0) this.emit('error', error)
+  }
+
   private _send<T = Record<string, unknown>>(cmd: string, extra?: Record<string, unknown>): Promise<T> {
     return new Promise((resolve, reject) => {
-      if (!this.proc || this.proc.killed) {
-        reject(new Error('NikonBridge not running'))
+      if (!this.proc || this.proc.killed || this.proc.exitCode !== null || !this.proc.stdin?.writable) {
+        reject(this.lastFailure ?? new Error('NikonBridge not running'))
         return
       }
       const id = this.nextId++
@@ -482,7 +530,14 @@ export class NikonAdapter extends EventEmitter {
         timer,
       })
 
-      this.proc!.stdin!.write(msg, 'utf8')
+      this.proc!.stdin!.write(msg, 'utf8', (error) => {
+        if (!error) return
+        const request = this.pending.get(id)
+        if (!request) return
+        clearTimeout(request.timer)
+        this.pending.delete(id)
+        request.reject(error)
+      })
     })
   }
 
@@ -524,7 +579,7 @@ export class NikonAdapter extends EventEmitter {
         this._ready = true
         this.emit('ready')
       } else {
-        this.emit('error', new Error(msg.error ?? 'Bridge init error'))
+        this._bridgeFailure(new Error(msg.error ?? 'Bridge init error'))
       }
       return
     }

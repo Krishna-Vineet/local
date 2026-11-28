@@ -23,7 +23,9 @@ extern "C" __declspec(dllexport) int __stdcall MAIDEntryPoint(
         static_cast<uint32_t*>(data)[3] = 4; // Set supported
         return 0;
     }
-    if (command == 6) return 0;
+    // Real revisions may omit ModuleMode. Reject all unadvertised writes instead
+    // of permissively accepting them, so the original startup bug is reproduced.
+    if (command == 6) return cap == 3 && type == 13 ? 0 : -127;
     if (command == 7 && cap == 7) {
         Enum *children = static_cast<Enum*>(data);
         memset(children, 0, sizeof(Enum));

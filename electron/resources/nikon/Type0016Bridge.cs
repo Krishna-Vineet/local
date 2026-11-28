@@ -50,8 +50,19 @@ public sealed partial class Type0016Bridge : IDisposable {
         if (proc == IntPtr.Zero) { FreeLibrary(library); throw new Exception("Type0016.md3 has no MAIDEntryPoint export."); }
         entry = (Entry)Marshal.GetDelegateForFunctionPointer(proc, typeof(Entry));
         events = OnEvent; deliver = OnData;
-        try { module = Open(IntPtr.Zero, 0); Set(module, 0x8101, 3, new IntPtr(1)); }
+        try { InitializeModule(); }
         catch { try { Dispose(); } catch(Exception cleanup) { Console.Error.WriteLine("[Type0016] Initialization cleanup: "+cleanup.Message); } throw; }
+    }
+    void InitializeModule() {
+        module = Open(IntPtr.Zero, 0);
+        // Nikon's sample only requests controller mode if ModuleMode advertises Set.
+        // Some Type0016 revisions do not expose it; forcing it returns NotSupported (-127).
+        if (Supports(module, 0x8101, 4)) {
+            Console.Error.WriteLine("[Type0016] ModuleMode supports Set; requesting controller mode");
+            Set(module, 0x8101, 3, new IntPtr(1));
+        } else {
+            Console.Error.WriteLine("[Type0016] ModuleMode Set not advertised; keeping module default mode");
+        }
     }
     static IntPtr Buffer(int size) { IntPtr p = Marshal.AllocHGlobal(size); Marshal.Copy(new byte[size], 0, p, size); return p; }
     int Call(IntPtr obj, uint cmd, uint cap, uint type, IntPtr data) { return entry(obj,cmd,cap,type,data,IntPtr.Zero,IntPtr.Zero); }

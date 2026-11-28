@@ -2,13 +2,15 @@
 public sealed partial class Type0016Bridge {
     Type0016Bridge(Entry fake) {
         entry=fake; events=OnEvent; deliver=OnData;
-        module=Open(IntPtr.Zero,0); Set(module,0x8101,3,new IntPtr(1));
+        try { InitializeModule(); } catch { Dispose(); throw; }
     }
     static void Assert(bool value, string message) { if(!value) throw new Exception("MAID mock test: "+message); }
     public static void RunMockTests() {
         VerifyLayout();
         byte[] jpeg={255,216,10,20,255,217};
         bool corruptFrame=false;
+        bool advertiseMode=false, rejectMode=false;
+        int modeWrites=0;
         var callbacks=new Dictionary<IntPtr,Dictionary<uint,IntPtr>>();
         Entry fake=delegate(IntPtr obj,uint command,uint cap,uint type,IntPtr data,IntPtr complete,IntPtr reference) {
             uint objectType=obj==IntPtr.Zero ? 0 : unchecked((uint)Marshal.ReadInt32(obj));
@@ -17,8 +19,17 @@ public sealed partial class Type0016Bridge {
                 Marshal.WriteInt32(data,(int)objectType+1); Marshal.WriteInt32(data,4,(int)cap);
                 callbacks[data]=new Dictionary<uint,IntPtr>();
             } else if(command==2) { callbacks.Remove(obj); }
-            else if(command==3) { Marshal.WriteInt32(data,1); }
-            else if(command==4) { Marshal.WriteInt32(data,3); Marshal.WriteInt32(data,12,4); }
+            else if(command==3) { Marshal.WriteInt32(data,advertiseMode ? 2 : 1); }
+            else if(command==4) {
+                Marshal.WriteInt32(data,3); Marshal.WriteInt32(data,12,4);
+                if(advertiseMode) { Marshal.WriteInt32(data,272,0x8101); Marshal.WriteInt32(data,272+12,4); }
+            }
+            else if(command==6 && cap==0x8101) {
+                modeWrites++;
+                Assert(advertiseMode,"must not set unadvertised ModuleMode");
+                Assert(type==3 && data.ToInt64()==1,"controller mode uses Unsigned value 1");
+                return rejectMode ? -127 : 0;
+            }
             else if(command==6 && type==13) { callbacks[obj][cap]=Marshal.ReadIntPtr(data); }
             else if(command==7 && cap==7) {
                 Assert(type==16,"Children must use EnumPtr");
@@ -71,6 +82,15 @@ public sealed partial class Type0016Bridge {
             bridge.Devices(); Assert(!bridge.Connected,"disconnect after remove event");
         }
         Assert(callbacks.Count==0,"all opened objects closed");
+        Assert(modeWrites==0,"unsupported ModuleMode must be skipped");
+        advertiseMode=true;
+        using(var bridge=new Type0016Bridge(fake)) { Assert(modeWrites==1,"advertised ModuleMode must be set"); }
+        rejectMode=true;
+        bool modeFailed=false;
+        try { using(var bridge=new Type0016Bridge(fake)) {} }
+        catch(Exception error) { modeFailed=error.Message.Contains("CapSet 0x8101") && error.Message.Contains("-127"); }
+        Assert(modeFailed,"must not swallow a failure from an advertised controller-mode capability");
+        Assert(callbacks.Count==0,"failed module initialization must close opened objects");
         Console.WriteLine("Type0016 ABI + mock discovery/connect/live-view/capture/reconnect-boundary tests passed");
     }
 }

@@ -124,7 +124,44 @@ public sealed partial class Type0016Bridge : IDisposable {
     }
     public void Disconnect() { if(source!=IntPtr.Zero) { if(LiveView) { try { SetLiveView(false); } catch {} } Close(source); source=IntPtr.Zero; } LiveView=false; removed=false; items.Clear(); Model=""; }
     void RequireCamera() { if(!Connected || removed) throw new Exception("D5600 disconnected. Retry camera."); }
-    public void SetLiveView(bool enabled) { RequireCamera(); Set(source,0x823e,3,new IntPtr(enabled?1:0)); LiveView=enabled; }
+    bool TryUnsigned(IntPtr obj, uint cap, out uint value, out int result) {
+        IntPtr p=Buffer(4);
+        try {
+            result=Call(obj,7,cap,6,p);
+            value=unchecked((uint)Marshal.ReadInt32(p));
+            return result==0;
+        } finally { Marshal.FreeHGlobal(p); }
+    }
+    public void SetLiveView(bool enabled) {
+        RequireCamera();
+        uint actual; int statusResult;
+        bool readable=TryUnsigned(source,0x823e,out actual,out statusResult);
+        Console.Error.WriteLine("[Type0016] LiveView request="+(enabled?"on":"off")+" cameraStatus="+(readable?actual.ToString():"unreadable ("+statusResult+")"));
+        if(readable && actual==(enabled?1u:0u)) {
+            LiveView=enabled;
+            Console.Error.WriteLine("[Type0016] LiveView already in requested state; no CapSet needed");
+            return;
+        }
+        int result=Call(source,6,0x823e,3,new IntPtr(enabled?1:0));
+        if(result!=0) {
+            // Another queued request or the camera can finish the transition before this Set.
+            // Accept only an actual status readback, never turn NotSupported into blind success.
+            readable=TryUnsigned(source,0x823e,out actual,out statusResult);
+            if(readable) LiveView=actual==1;
+            if(readable && actual==(enabled?1u:0u)) {
+                Console.Error.WriteLine("[Type0016] LiveView Set returned "+result+" but camera confirms requested state");
+                return;
+            }
+            uint prohibit; int prohibitResult;
+            bool haveProhibit=TryUnsigned(source,0x825e,out prohibit,out prohibitResult);
+            string detail="Type0016 CapSet 0x823E failed: MAID result "+result+"; requested="+(enabled?"on":"off")
+                +"; cameraStatus="+(readable?actual.ToString():"unreadable ("+statusResult+")")
+                +"; LiveViewProhibit="+(haveProhibit?"0x"+prohibit.ToString("X"):"unreadable ("+prohibitResult+")");
+            Console.Error.WriteLine("[Type0016] "+detail);
+            throw new Exception(detail);
+        }
+        LiveView=enabled;
+    }
     public string Frame() {
         RequireCamera(); if(!LiveView) return null;
         IntPtr p=Buffer(Marshal.SizeOf(typeof(MaidArray))); IntPtr data=IntPtr.Zero;

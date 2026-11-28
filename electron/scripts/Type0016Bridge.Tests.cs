@@ -12,6 +12,8 @@ public sealed partial class Type0016Bridge {
         bool advertiseMode=false, rejectMode=false;
         int modeWrites=0, acquired=0;
         uint itemTypes=1;
+        bool cameraLive=false, rejectLive=false, applyThenReject=false;
+        int liveWrites=0;
         var callbacks=new Dictionary<IntPtr,Dictionary<uint,IntPtr>>();
         Entry fake=delegate(IntPtr obj,uint command,uint cap,uint type,IntPtr data,IntPtr complete,IntPtr reference) {
             uint objectType=obj==IntPtr.Zero ? 0 : unchecked((uint)Marshal.ReadInt32(obj));
@@ -31,6 +33,15 @@ public sealed partial class Type0016Bridge {
                 Assert(advertiseMode,"must not set unadvertised ModuleMode");
                 Assert(type==3 && data.ToInt64()==1,"controller mode uses Unsigned value 1");
                 return rejectMode ? -127 : 0;
+            }
+            else if(command==7 && cap==0x823e) { Marshal.WriteInt32(data,cameraLive?1:0); }
+            else if(command==7 && cap==0x825e) { Marshal.WriteInt32(data,rejectLive?0x20:0); }
+            else if(command==6 && cap==0x823e) {
+                liveWrites++;
+                bool wanted=data.ToInt64()==1;
+                if(cameraLive==wanted || rejectLive) return -127;
+                cameraLive=wanted;
+                return applyThenReject ? -127 : 0;
             }
             else if(command==6 && type==13) { callbacks[obj][cap]=Marshal.ReadIntPtr(data); }
             else if(command==7 && cap==7) {
@@ -77,7 +88,26 @@ public sealed partial class Type0016Bridge {
         using(var bridge=new Type0016Bridge(fake)) {
             uint[] devices=bridge.Devices(); Assert(devices.Length==1 && devices[0]==7,"discovery");
             bridge.Connect(7); Assert(bridge.Connected && bridge.Model=="Nikon D5600","connect and model name");
-            bridge.SetLiveView(true); Assert(bridge.Frame()==Convert.ToBase64String(jpeg),"strip exactly 384 header bytes");
+            // Camera may retain live view across a host restart while bridge's flag starts false.
+            cameraLive=true;
+            bridge.SetLiveView(true);
+            Assert(bridge.LiveView && liveWrites==0,"adopt actual live view state without redundant Set");
+            bridge.SetLiveView(true);
+            Assert(liveWrites==0,"repeated start must be idempotent");
+            bridge.SetLiveView(false);
+            int stoppedWrites=liveWrites;
+            bridge.SetLiveView(false);
+            Assert(liveWrites==stoppedWrites,"repeated stop must be idempotent");
+            rejectLive=true;
+            bool prohibited=false;
+            try { bridge.SetLiveView(true); }
+            catch(Exception error) { prohibited=error.Message.Contains("-127") && error.Message.Contains("LiveViewProhibit=0x20"); }
+            Assert(prohibited && !bridge.LiveView,"a real rejection must remain an error, with camera diagnostics");
+            rejectLive=false; applyThenReject=true;
+            bridge.SetLiveView(true);
+            Assert(bridge.LiveView && cameraLive,"accept nonzero Set only if status readback confirms success");
+            applyThenReject=false;
+            Assert(bridge.Frame()==Convert.ToBase64String(jpeg),"strip exactly 384 header bytes");
             corruptFrame=true; bool rejected=false;
             try { bridge.Frame(); } catch(Exception) { rejected=true; }
             Assert(rejected,"reject corrupt live view JPEG"); corruptFrame=false;

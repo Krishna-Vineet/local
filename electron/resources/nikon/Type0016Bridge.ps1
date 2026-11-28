@@ -54,7 +54,7 @@ try {
                     $data=@{ sdkInitialized=$true; connected=$camera.Connected; model=$camera.Model; liveView=$camera.LiveView; batteryPct=$null }
                 }
                 'liveview_start' { $camera.SetLiveView($true); $data=@{ started=$true } }
-                'liveview_stop' { if ($camera.Connected -and $camera.LiveView) { $camera.SetLiveView($false) }; $data=@{ stopped=$true } }
+                'liveview_stop' { if ($camera.Connected) { $camera.SetLiveView($false) }; $data=@{ stopped=$true } }
                 'liveview_frame' { $data=@{ frame=$camera.Frame(); count=0 } }
                 'autofocus' { $camera.Autofocus(); $data=@{ focused=$true } }
                 'capabilities' { $data=@{ haveLiveView=$camera.Connected; isBusy=$false } }

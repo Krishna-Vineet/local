@@ -38,7 +38,7 @@ if (Test-Path -LiteralPath (Join-Path $sdkDir 'Type0016.md3') -PathType Leaf) {
 $dllPath = Join-Path $sdkDir 'ControlServiceLayer.dll'
 
 if (-not (Test-Path -LiteralPath $dllPath -PathType Leaf)) {
-    $err = @{ id = 0; ok = $false; error = "ControlServiceLayer.dll not found at: $dllPath. Set HAPPYPIX_NIKON_SDK_DIR to the Nikon SDK folder containing the DLL." } | ConvertTo-Json -Compress
+    $err = @{ id = 0; ok = $false; error = "No supported Nikon SDK found in: $sdkDir. For D5600 set HAPPYPIX_NIKON_SDK_DIR to Win/Binary Files/x64 containing Type0016.md3 and its matching DLLs." } | ConvertTo-Json -Compress
     [Console]::Out.WriteLine($err)
     exit 1
 }

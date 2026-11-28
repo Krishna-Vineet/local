@@ -204,14 +204,14 @@ export default function Support() {
 
             <div>
               {ticket.messages.map((m) => {
-                const mine = m.author.includes('Organization')
+                const mine = m.authorRole === 'organization'
                 return (
                   <div key={m.id} className="thread-msg" style={mine ? { flexDirection: 'row-reverse' } : undefined}>
                     <span className="avatar" style={{ width: 28, height: 28, fontSize: 10.5, background: mine ? 'var(--hp-pink)' : avatarColor(m.author), flex: 'none' }}>
                       {initials(mine ? 'Me' : m.author)}
                     </span>
                     <div style={{ maxWidth: '88%' }}>
-                      <div className="thread-meta" style={mine ? { textAlign: 'right' } : undefined}>{m.author} · {relativeTime(m.at)}</div>
+                      <div className="thread-meta" style={mine ? { textAlign: 'right' } : undefined}>{m.author} · {m.at ? relativeTime(m.at) : 'Time unavailable'}</div>
                       <div className={`thread-bubble${mine ? ' mine' : ''}`}>{m.text}</div>
                     </div>
                   </div>

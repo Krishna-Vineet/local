@@ -37,6 +37,7 @@ import User from '../../models/User.js';
 import Event from '../../models/Event.js';
 import Device from '../../models/Device.js';
 import SupportTicket from '../../models/SupportTicket.js';
+import { ticketView } from '../../utils/guestTicketView.js';
 import PlatformSupportRequest from '../../models/PlatformSupportRequest.js';
 import Coupon from '../../models/Coupon.js';
 import Photo from '../../models/Photo.js';
@@ -887,33 +888,6 @@ router.delete('/devices/:id', requirePerm(PERMS.EVENTS_DEVICES_MANAGE), requireW
 // GUEST SUPPORT — tickets (#6, #39, #40)
 // ================================================================
 
-function ticketView(ticket, { events = [], devices = [] } = {}) {
-  const event = events.find((row) => String(row._id) === String(ticket.eventId));
-  const device = devices.find((row) => String(row._id) === String(ticket.deviceId));
-  return {
-    id: String(ticket._id),
-    organizationId: ticket.organizationId ? String(ticket.organizationId) : null,
-    subject: ticket.subject,
-    category: ticket.category || 'general',
-    priority: ticket.priority === 'normal' ? 'medium' : ticket.priority || 'medium',
-    status: ticket.status === 'in-progress' ? 'in_progress' : ticket.status,
-    guest: { name: ticket.name || 'Guest', contact: ticket.email || '' },
-    event: event ? { id: String(event._id), name: event.name } : null,
-    device: device ? { id: String(device._id), name: device.deviceName } : null,
-    sessionId: ticket.sessionId || null,
-    paymentReference: ticket.paymentReference || null,
-    messages: (ticket.messages || ticket.adminNotes || []).map((message) => ({
-      id: message._id ? String(message._id) : undefined,
-      author: message.authorName || 'Guest (booth)',
-      text: message.text,
-      at: message.at ? new Date(message.at).toISOString() : null,
-    })),
-    resolution: ticket.resolution || null,
-    createdAt: ticket.createdAt ? new Date(ticket.createdAt).toISOString() : null,
-    updatedAt: ticket.updatedAt ? new Date(ticket.updatedAt).toISOString() : null,
-  };
-}
-
 router.get('/tickets', requirePerm(PERMS.TICKETS_RESOLVE), asyncRoute(async (req, res) => {
   const organizationId = orgId(req);
   const query = { organizationId };
@@ -943,7 +917,7 @@ router.post('/tickets/:id/reply', requirePerm(PERMS.TICKETS_RESOLVE), asyncRoute
   if (!message) throw badRequest('Message cannot be empty.', 'EMPTY_MESSAGE');
   const ticket = await SupportTicket.findOne({ _id: req.params.id, organizationId: orgId(req) });
   if (!ticket) throw notFound('Ticket not found.', 'TICKET_NOT_FOUND');
-  ticket.adminNotes.push({ text: message, createdAt: new Date() });
+  ticket.adminNotes.push({ text: message, authorName: req.user.name, authorId: req.user._id, createdAt: new Date() });
   if (ticket.status === 'open') ticket.status = 'in-progress';
   await ticket.save();
   const [events, devices] = await Promise.all([eventsFor(orgId(req)), devicesFor(orgId(req))]);

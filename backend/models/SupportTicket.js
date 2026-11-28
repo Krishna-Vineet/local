@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 
 const adminNoteSchema = new mongoose.Schema({
   text:      { type: String, required: true },
+  authorName: { type: String, trim: true, default: null },
+  authorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

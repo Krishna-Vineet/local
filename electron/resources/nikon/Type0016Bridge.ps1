@@ -67,7 +67,12 @@ try {
                 default { throw "Type0016 does not implement command: $($request.cmd)" }
             }
             $response=@{ id=$requestId; ok=$true; data=$data }
-        } catch { $response=@{ id=$requestId; ok=$false; error=$_.Exception.Message } }
+        } catch {
+            $failure = $_.Exception
+            while ($null -ne $failure.InnerException) { $failure = $failure.InnerException }
+            [Console]::Error.WriteLine("[Type0016] Request failed id=$requestId cmd=$($request.cmd): $($failure.Message)")
+            $response=@{ id=$requestId; ok=$false; error=$failure.Message }
+        }
         [Console]::Out.WriteLine(($response | ConvertTo-Json -Depth 8 -Compress))
         [Console]::Out.Flush()
     }

@@ -18,12 +18,15 @@ public sealed partial class Type0016Bridge {
         bool cameraLive=false, rejectLive=false, applyThenReject=false;
         int liveWrites=0;
         int captureError=0;
-        bool completionError=false;
+        bool completionError=false, suppressItem=false;
+        int sourceOpens=0, shutterStarts=0;
+        uint destinationReadback=1;
         var callbacks=new Dictionary<IntPtr,Dictionary<uint,IntPtr>>();
         Entry fake=delegate(IntPtr obj,uint command,uint cap,uint type,IntPtr data,IntPtr complete,IntPtr reference) {
             uint objectType=obj==IntPtr.Zero ? 0 : unchecked((uint)Marshal.ReadInt32(obj));
             if(command==1) {
                 Assert(type==17,"Open must use ObjectPtr");
+                if(objectType==1) sourceOpens++;
                 if(objectType==3) Assert(cap==1,"must open full Image object id 1, not File flag 16 or thumbnail 8");
                 Marshal.WriteInt32(data,(int)objectType+1); Marshal.WriteInt32(data,4,(int)cap);
                 callbacks[data]=new Dictionary<uint,IntPtr>();
@@ -39,6 +42,7 @@ public sealed partial class Type0016Bridge {
                 Assert(type==3 && data.ToInt64()==1,"controller mode uses Unsigned value 1");
                 return rejectMode ? -127 : 0;
             }
+            else if(command==7 && cap==0x8305) { Marshal.WriteInt32(data,unchecked((int)destinationReadback)); }
             else if(command==7 && cap==0x823e) { Marshal.WriteInt32(data,cameraLive?1:0); }
             else if(command==7 && cap==0x825e) { Marshal.WriteInt32(data,rejectLive?0x20:0); }
             else if(command==6 && cap==0x823e) {
@@ -69,13 +73,14 @@ public sealed partial class Type0016Bridge {
                 Marshal.Copy(jpeg,0,IntPtr.Add(a.data,384),jpeg.Length);
                 if(corruptFrame) Marshal.WriteByte(a.data,384,0);
             } else if(command==5) {
+                if(cap==17) shutterStarts++;
                 if(cap==17 && captureError!=0) {
                     if(!completionError) return captureError;
                     Complete failed=(Complete)Marshal.GetDelegateForFunctionPointer(complete,typeof(Complete));
                     failed(obj,command,cap,type,data,reference,captureError);
                     return 1;
                 }
-                if(cap==17) {
+                if(cap==17 && !suppressItem) {
                     Event added=(Event)Marshal.GetDelegateForFunctionPointer(callbacks[obj][3],typeof(Event));
                     added(obj,0,new IntPtr(42));
                 } else if(cap==20) {
@@ -150,6 +155,32 @@ public sealed partial class Type0016Bridge {
             captureError=0;
             file=bridge.Capture(); File.Delete(file);
             Assert(acquired==3,"next capture succeeds after focus recovery");
+            int opensBefore=sourceOpens;
+            // An uncertain timeout must not fire a second shutter automatically.
+            suppressItem=true; bridge.itemWaitMilliseconds=20;
+            int startsBefore=shutterStarts;
+            bool noItem=false;
+            try { file=bridge.Capture(); File.Delete(file); }
+            catch(Exception error) { noItem=error.Message.Contains("outcome is uncertain"); }
+            Assert(noItem && shutterStarts==startsBefore+1,"missing item must fail without duplicate shot");
+            Assert(bridge.captureNeedsReconnect && bridge.items.Count==0,"uncertain capture flags next shot for reconnect");
+            bridge.OnEvent(bridge.source,0,new IntPtr(999));
+            Assert(bridge.items.Count==0,"ignore late image events outside active capture");
+            suppressItem=false;
+            file=bridge.Capture(); File.Delete(file);
+            Assert(sourceOpens==opensBefore+1 && acquired==4,"user retry reopens source and captures a fresh image");
+            Assert(!bridge.captureNeedsReconnect,"successful reconnect clears recovery state");
+            destinationReadback=0; startsBefore=shutterStarts;
+            bool wrongDestination=false;
+            try { file=bridge.Capture(); File.Delete(file); }
+            catch(Exception error) { wrongDestination=error.Message.Contains("destination"); }
+            Assert(wrongDestination && shutterStarts==startsBefore,"do not trigger shutter when destination is wrong");
+            destinationReadback=1;
+            // Exercise a large multi-chunk payload, not physical camera JPEG decoding.
+            jpeg=new byte[12*1024*1024]; jpeg[0]=255; jpeg[1]=216;
+            file=bridge.Capture();
+            try { Assert(new FileInfo(file).Length==jpeg.Length,"large JPEG payload transfer without reducing camera quality"); }
+            finally { File.Delete(file); }
             bridge.Autofocus();
             bridge.OnEvent(bridge.module,1,new IntPtr(7));
             bridge.Devices(); Assert(!bridge.Connected,"disconnect after remove event");

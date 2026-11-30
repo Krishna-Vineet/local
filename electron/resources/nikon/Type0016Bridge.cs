@@ -20,6 +20,8 @@ public sealed partial class Type0016Bridge : IDisposable {
     [StructLayout(LayoutKind.Sequential, Pack=2)] struct MaidArray { public uint type, elements, d1, d2, d3; public ushort bytes, bits; public IntPtr data; }
     readonly IntPtr library;
     bool disposed;
+    bool captureNeedsReconnect, acceptingItems;
+    int itemWaitMilliseconds=10000;
     readonly Entry entry;
     readonly Event events;
     readonly Deliver deliver;
@@ -105,7 +107,8 @@ public sealed partial class Type0016Bridge : IDisposable {
     void Close(IntPtr p) { if(p == IntPtr.Zero) return; try { Call(p,2,0,0,IntPtr.Zero); } finally { Marshal.FreeHGlobal(p); } }
     public void Pump() { if(module != IntPtr.Zero) Call(module,0,0,0,IntPtr.Zero); if(source != IntPtr.Zero) Call(source,0,0,0,IntPtr.Zero); }
     void OnEvent(IntPtr obj, uint kind, IntPtr data) {
-        if(kind == 0 && obj == source && items.Count<1024) items.Enqueue(unchecked((uint)data.ToInt64()));
+        if(obj == source) Console.Error.WriteLine("[Type0016] Source event kind="+kind+" data="+data.ToInt64()+" captureActive="+acceptingItems);
+        if(kind == 0 && obj == source && acceptingItems && items.Count<1024) items.Enqueue(unchecked((uint)data.ToInt64()));
         // A removed source is closed outside the native callback, on the next request.
         if(kind == 1 && obj == module && unchecked((uint)data.ToInt64()) == DeviceId) removed = true;
     }
@@ -124,12 +127,12 @@ public sealed partial class Type0016Bridge : IDisposable {
         } finally { if(values!=IntPtr.Zero) Marshal.FreeHGlobal(values); Marshal.FreeHGlobal(p); }
     }
     public void Connect(uint id) {
-        if(Connected && DeviceId==id && !removed) return;
-        Disconnect(); source=Open(module,id); DeviceId=id; Model="Nikon D5600 / Type0016";
+        if(Connected && DeviceId==id && !removed && !captureNeedsReconnect) return;
+        Disconnect(); source=Open(module,id); captureNeedsReconnect=false; DeviceId=id; Model="Nikon D5600 / Type0016";
         IntPtr p=Buffer(256);
         try { if(Call(source,7,9,11,p)==0) Model=Marshal.PtrToStringAnsi(p); } finally { Marshal.FreeHGlobal(p); }
     }
-    public void Disconnect() { if(source!=IntPtr.Zero) { if(LiveView) { try { SetLiveView(false); } catch {} } Close(source); source=IntPtr.Zero; } LiveView=false; removed=false; items.Clear(); Model=""; }
+    public void Disconnect() { if(source!=IntPtr.Zero) { if(LiveView) { try { SetLiveView(false); } catch {} } Close(source); source=IntPtr.Zero; } LiveView=false; removed=false; acceptingItems=false; captureNeedsReconnect=false; items.Clear(); image=null; received=0; transferError=null; Model=""; }
     void RequireCamera() { if(!Connected || removed) throw new Exception("D5600 disconnected. Retry camera."); }
     bool TryUnsigned(IntPtr obj, uint cap, out uint value, out int result) {
         IntPtr p=Buffer(4);
@@ -231,14 +234,32 @@ public sealed partial class Type0016Bridge : IDisposable {
     }
     public string Capture() {
         RequireCamera(); bool resume=LiveView;
+        if(captureNeedsReconnect) {
+            Console.Error.WriteLine("[Type0016] Reopening camera source before user-requested retry; previous capture outcome uncertain. No automatic shutter retry.");
+            uint id=DeviceId; Disconnect(); Connect(id);
+        }
+        string stage="preparing capture";
         try {
             if(resume) SetLiveView(false);
-            items.Clear(); image=null; received=0; transferError=null;
-            Set(source,0x8305,3,new IntPtr(1)); // SDRAM: acquire only this shot, never a stale temp file.
+            Pump(); items.Clear(); image=null; received=0; transferError=null;
+            // Reinstall the source callback for this shot, including after reconnect.
+            Callback(source,3,events);
+            Set(source,0x8305,3,new IntPtr(1)); // Verified Type0016 SaveMedia_SDRAM = 1.
+            uint destination; int destinationResult;
+            bool readDestination=TryUnsigned(source,0x8305,out destination,out destinationResult);
+            Console.Error.WriteLine("[Type0016] Capture SaveMedia requested=1 actual="+(readDestination?destination.ToString():"unavailable")+" readResult="+destinationResult);
+            if(readDestination && destination!=1) throw new Exception("Camera did not accept SDRAM capture destination; shutter was not triggered. Retry camera.");
+            acceptingItems=true;
+            stage="shutter command";
+            Console.Error.WriteLine("[Type0016] Capture shutter start");
             Start(source,17);
-            DateTime until=DateTime.UtcNow.AddSeconds(10);
-            while(items.Count==0 && DateTime.UtcNow<until) { Pump(); Thread.Sleep(20); }
-            if(items.Count==0) throw new Exception("Shutter command completed but Type0016 delivered no new image item");
+            Console.Error.WriteLine("[Type0016] Capture shutter completed; queuedItems="+items.Count);
+            stage="waiting for image item";
+            DateTime until=DateTime.UtcNow.AddMilliseconds(itemWaitMilliseconds);
+            while(items.Count==0 && !removed && DateTime.UtcNow<until) { Pump(); Thread.Sleep(20); }
+            RequireCamera();
+            if(items.Count==0) throw new Exception("Capture command completed, but Nikon delivered no new image item within "+itemWaitMilliseconds+" ms. Photo outcome is uncertain; no automatic second shot was taken. Retry this shot to reopen the camera connection.");
+            stage="downloading image";
             IntPtr item=Open(source,items.Dequeue());
             try {
                 uint imageType=ImageDataType(item);
@@ -247,12 +268,17 @@ public sealed partial class Type0016Bridge : IDisposable {
                 finally { Close(obj); }
             } finally { Close(item); }
             if(transferError!=null) throw new Exception(transferError);
-            if(image==null || received!=image.Length || image.Length<2 || image[0]!=255 || image[1]!=216) throw new Exception("No complete JPEG received. Set D5600 image quality to JPEG.");
+            if(image==null || received!=image.Length || image.Length<2 || image[0]!=255 || image[1]!=216) throw new Exception("No complete JPEG received. JPEG Fine and Large are supported; RAW/NEF transfer is not supported. Set camera image quality to JPEG and retry.");
             string folder=Path.Combine(Path.GetTempPath(),"HappyPix","captures"); Directory.CreateDirectory(folder);
             string path=Path.Combine(folder,Guid.NewGuid().ToString("N")+".jpg"); File.WriteAllBytes(path,image);
             Console.Error.WriteLine("[Type0016] Captured JPEG saved: "+path+" ("+image.Length+" bytes)");
             return path;
-        } finally { image=null; if(resume && Connected && !removed) { try { SetLiveView(true); } catch(Exception e) { Console.Error.WriteLine("Type0016 preview restart: "+e.Message); } } }
+        } catch(Exception e) {
+            // Focus refusals are normal camera rejections, not stale-session failures.
+            if(!e.Message.Contains("MAID result 137")) captureNeedsReconnect=true;
+            Console.Error.WriteLine("[Type0016] Capture failed stage="+stage+" reconnectBeforeNextShot="+captureNeedsReconnect+": "+e.Message);
+            throw;
+        } finally { acceptingItems=false; items.Clear(); image=null; if(resume && Connected && !removed) { try { SetLiveView(true); } catch(Exception e) { Console.Error.WriteLine("Type0016 preview restart: "+e.Message); } } }
     }
     public void Dispose() { if(disposed) return; disposed=true; try { Disconnect(); } finally { if(module!=IntPtr.Zero) { Close(module); module=IntPtr.Zero; } if(library!=IntPtr.Zero) FreeLibrary(library); } }
 }

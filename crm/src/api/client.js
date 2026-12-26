@@ -42,6 +42,12 @@ export function clearSession() {
   localStorage.removeItem(USER_KEY)
 }
 
+function notifySessionExpired(detail = {}) {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('hp:session-expired', { detail }))
+  }
+}
+
 export class ApiRequestError extends Error {
   constructor(status, message, code) {
     super(message)
@@ -79,6 +85,7 @@ async function refreshAccessToken() {
   const data = await res.json().catch(() => null)
   if (!res.ok || (!data?.accessToken && !data?.token)) {
     clearSession()
+    notifySessionExpired({ status: res.status, code: data?.code || 'TOKEN_EXPIRED', message: data?.error })
     throw new ApiRequestError(
       res.status,
       data?.error || 'Session expired. Please sign in again.',
@@ -147,6 +154,7 @@ export async function request(method, path, body, isRetry = false) {
     if (data && data.readOnly) error.readOnly = true
     if (res.status === 401 || error.banned) {
       clearSession()
+      notifySessionExpired({ status: res.status, code: error.code, banned: error.banned, message: msg })
     }
     log.error(method, path, res.status, msg)
     throw error

@@ -40,7 +40,7 @@ test('Cloudinary Utility — fallback and helper functions', async () => {
   // Test signedPhotoUrl helper with Cloudinary attachment transformation
   const rawCloudinary = 'https://res.cloudinary.com/demo/image/upload/happypix/test.png';
   const attachmentUrl = await signedPhotoUrl(rawCloudinary, { downloadName: 'guest-photo.png' });
-  assert.ok(attachmentUrl.includes('fl_attachment:guest-photo.png'));
+  assert.ok(attachmentUrl.includes('fl_attachment:guest-photo/'));
 
   // Test signedPhotoUrl with data URL untouched
   const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';

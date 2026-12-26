@@ -158,10 +158,30 @@ export default function Checkout({ plans, addons = [], selectedKey, onSelect, bi
     if (period === 'quarterly' && m.quarterly != null) return m.quarterly
     return m.monthly ?? p.effectivePrice
   }
+  const resolvePlanDiscount = (p, period, listAmount) => {
+    if (!p?.discount?.active || listAmount == null || listAmount <= 0 || p.key === 'trial') {
+      return { applies: false, discountAmount: 0, effectiveAmount: listAmount }
+    }
+    const periods = Array.isArray(p.discount.discountBillingPeriods) ? p.discount.discountBillingPeriods : []
+    if (periods.length > 0 && !periods.includes(period)) {
+      return { applies: false, discountAmount: 0, effectiveAmount: listAmount }
+    }
+    const val = Number(p.discount.discountValue) || 0
+    const discountAmount = p.discount.discountType === 'percent'
+      ? Math.round((listAmount * Math.min(100, val)) / 100)
+      : Math.min(listAmount, Math.round(val))
+    return {
+      applies: discountAmount > 0,
+      discountAmount,
+      effectiveAmount: Math.max(0, listAmount - discountAmount),
+    }
+  }
   const periodInr = resolvePlanPeriodInr(plan, billing)
+  const planDisc = resolvePlanDiscount(plan, billing, periodInr)
+  const effectivePeriodInr = planDisc.effectiveAmount
   const addonInr = (addon) => (addon.billing?.inr?.monthly ?? addon.price ?? 249) || 0
   const chosenAddons = addons.filter((addon) => selectedAddons.includes(addon.key))
-  const totalInr = (periodInr || 0) + chosenAddons.reduce((sum, addon) => sum + addonInr(addon), 0)
+  const totalInr = (effectivePeriodInr || 0) + chosenAddons.reduce((sum, addon) => sum + addonInr(addon), 0)
   const isFree = totalInr === 0
 
   const submit = async (e) => {
@@ -296,9 +316,10 @@ export default function Checkout({ plans, addons = [], selectedKey, onSelect, bi
                     <select id="co-plan" value={plan.key} onChange={(e) => onSelect(e.target.value)}>
                       {plans.map((p) => {
                         const pInr = resolvePlanPeriodInr(p, billing)
+                        const pEff = resolvePlanDiscount(p, billing, pInr).effectiveAmount
                         return (
                           <option key={p.key} value={p.key}>
-                            {p.name} — {p.price == null && p.billing?.inr?.monthly == null ? 'Contact sales' : p.key === 'trial' || pInr === 0 ? 'Free (14 days)' : `${inr(pInr)} (${BILLING_LABELS[billing] || billing} · excl. 18% GST)`}
+                            {p.name} — {p.price == null && p.billing?.inr?.monthly == null ? 'Contact sales' : p.key === 'trial' || pEff === 0 ? 'Free (14 days)' : `${inr(pEff)} (${BILLING_LABELS[billing] || billing} · excl. 18% GST)`}
                           </option>
                         )
                       })}
@@ -569,9 +590,9 @@ export default function Checkout({ plans, addons = [], selectedKey, onSelect, bi
               <span style={{ color: 'rgba(255,247,234,.65)' }}>+ {addon.name}</span><b>{inr(addonInr(addon))}</b>
             </div>
           ))}
-          {plan.discount?.active ? (
+          {planDisc.applies ? (
             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--green)' }}>
-              <span>{plan.discount.discountLabel || 'Discount'} on plan</span><b>applied at payment</b>
+              <span>{plan.discount.discountLabel || 'Discount'} on plan</span><b>−{inr(planDisc.discountAmount)}</b>
             </div>
           ) : null}
           <p style={{ fontSize: '.8rem', color: 'rgba(255,247,234,.55)', margin: 0 }}>Prices shown are excluding GST 18%. Charged in ₹ via Razorpay.</p>
@@ -581,7 +602,7 @@ export default function Checkout({ plans, addons = [], selectedKey, onSelect, bi
           <span style={{ color: 'rgba(255,247,234,.65)' }}>Total today</span>
           <span className="plan-price" style={{ color: '#fff' }}>{plan.price == null ? 'Custom' : inr(totalInr)}</span>
         </div>
-        {plan.discount?.discountEndsAt && plan.discount.active ? (
+        {plan.discount?.discountEndsAt && planDisc.applies ? (
           <p style={{ fontSize: '.85rem', color: 'var(--amber)', marginTop: 8, display: 'flex', gap: 7, alignItems: 'center' }}>
             <Icon name="clock" size={14} /> Offer ends {new Date(plan.discount.discountEndsAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
           </p>

@@ -88,28 +88,40 @@ if (missingEnv.length > 0) {
 // The one exception is the .vercel.app pattern below, which keeps preview
 // deployments and the deployment itself callable without listing every
 // generated hostname.
+// Production defaults + ALLOWED_ORIGINS env (normalized without trailing slashes)
+const defaultLiveOrigins = [
+  'https://happypix.com.au',
+  'https://www.happypix.com.au',
+  'https://crm.happypix.com.au',
+  'https://demo.happypix.com.au',
+  'https://api.happypix.com.au',
+  'https://weburl.happypix.com.au',
+  'https://docs.happypix.com.au',
+];
+
 const envAllowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
-  .map((o) => o.trim())
+  .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 const devAllowedOrigins = process.env.NODE_ENV !== 'production'
-  ? ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173']
+  ? ['http://localhost:3000', 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:8888', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174']
   : [];
 
-const allowedOriginsSet = new Set([...envAllowedOrigins, ...devAllowedOrigins]);
+const allowedOriginsSet = new Set([...defaultLiveOrigins, ...envAllowedOrigins, ...devAllowedOrigins]);
 
 // Safe origin matcher: the explicit set, localhost in dev, and the Vercel
 // deployment aliases (which change per project, so they cannot be listed).
 function isOriginAllowed(origin) {
   if (!origin) return true; // Mobile apps, Electron, kiosk curl, or server-to-server
-  if (allowedOriginsSet.has(origin)) return true;
+  const normalizedOrigin = String(origin).trim().replace(/\/+$/, '');
+  if (allowedOriginsSet.has(normalizedOrigin)) return true;
   // Match genuine HappyPix Vercel deployments strictly
-  if (/^https:\/\/(happypix|happypixcrm|happypixbackend|happypix-v2-backend|happypixdocs)[a-z0-9-]*\.vercel\.app$/.test(origin)) {
+  if (/^https:\/\/(happypix|happypixcrm|happypixbackend|happypix-v2-backend|happypixurl|happypixdocs)[a-z0-9-]*\.vercel\.app$/.test(normalizedOrigin)) {
     return true;
   }
   // Allow localhost in non-production environments
-  if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+  if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) {
     return true;
   }
   return false;
@@ -160,9 +172,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Capture rawBody buffer for payment webhook HMAC verification (50mb limit for high-res photo payloads)
+// Capture rawBody buffer for payment webhook HMAC verification (75mb limit for high-res photo payloads)
 app.use(express.json({
-  limit: '50mb',
+  limit: '75mb',
   verify: (req, res, buf) => {
     req.rawBody = buf;
   },
@@ -362,7 +374,7 @@ const ALLOWED_EXTENSIONS = /\.(png|jpe?g|webp)$/i;
 
 const upload = multer({ 
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit
   fileFilter: (req, file, cb) => {
     if (!ALLOWED_MIME_TYPES.has(file.mimetype) || !ALLOWED_EXTENSIONS.test(file.originalname)) {
       return cb(new Error('Invalid file type. Only JPEG, PNG, and WebP images are allowed.'));

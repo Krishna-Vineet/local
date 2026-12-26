@@ -9,6 +9,7 @@ import {
   boothApi,
   configureBoothApi,
   getStoredApiUrl,
+  resolveDownloadWebsiteBase,
   normalizeSnapshot,
   getInstallation,
   saveInstallation,
@@ -724,17 +725,6 @@ export const BoothProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       throw firstErr;
     }
-  };
-
-  const resolveDownloadWebsiteBase = (snapshotUrl?: string): string => {
-    if (snapshotUrl && typeof snapshotUrl === 'string' && snapshotUrl.trim().length > 0) {
-      return snapshotUrl.trim().replace(/\/+$/, '');
-    }
-    const fromEnv = process.env.EXPO_PUBLIC_WEBSITE_URL;
-    if (fromEnv && typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
-      return fromEnv.trim().replace(/\/+$/, '');
-    }
-    return 'https://happypix.vercel.app';
   };
 
   const finishAndPrint = useCallback(async (patch?: Partial<BoothSession>): Promise<PrintOutcome> => {

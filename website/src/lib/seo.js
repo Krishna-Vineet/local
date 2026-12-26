@@ -1,7 +1,7 @@
 import { FAQS, FEATURES, PRINTERS, CAMERAS, ADDONS } from '../data/content.js'
 
-export const SITE_ORIGIN = 'https://happypix.app'
-export const SITE_ORIGIN_AU = 'https://happypix.app'
+export const SITE_ORIGIN = 'https://happypix.com.au'
+export const SITE_ORIGIN_AU = 'https://happypix.com.au'
 export const SITE_NAME = 'HappyPix'
 export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/images/hero-pro-1.jpg`
 

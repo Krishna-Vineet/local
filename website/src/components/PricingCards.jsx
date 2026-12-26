@@ -17,7 +17,10 @@ export default function PricingCards({ plans, selectedKey, onSelect, linkToCheck
     <div className="plans">
       {plans.map((plan, i) => {
         const featured = plan.key === 'pro'
-        const discount = plan.discount?.active
+        const allowedPeriods = Array.isArray(plan.discount?.discountBillingPeriods)
+          ? plan.discount.discountBillingPeriods
+          : []
+        const discount = Boolean(plan.discount?.active) && (allowedPeriods.length === 0 || allowedPeriods.includes(billing))
         const prices = plan.billing?.inr || {}
         const devLabel = `${plan.devices || 2} Device${(plan.devices || 2) === 1 ? '' : 's'}`
 
@@ -56,14 +59,18 @@ export default function PricingCards({ plans, selectedKey, onSelect, linkToCheck
         }
 
         const listTotal = total
+        let effectiveDiscountPercent = plan.discountPercent
         if (discount && total != null && !isFree && !isCustom) {
           const monthsCount = billing === 'annual' ? 12 : billing === 'semiannual' ? 6 : billing === 'quarterly' ? 3 : 1
           if (monthsCount > 1) {
+            const preDiscountPerMonth = perMonth
             const off = plan.discount.discountType === 'percent'
               ? Math.round((total * Math.min(100, plan.discount.discountValue)) / 100)
               : Math.min(total, Math.round(plan.discount.discountValue))
             total = Math.max(0, total - off)
             perMonth = Math.round(total / monthsCount)
+            strikePerMonth = preDiscountPerMonth
+            effectiveDiscountPercent = listTotal > 0 ? Math.round((off / listTotal) * 100) : 0
           } else {
             total = plan.effectivePrice
             perMonth = plan.effectivePrice
@@ -98,7 +105,7 @@ export default function PricingCards({ plans, selectedKey, onSelect, linkToCheck
                     </span>
                   )}
                   {discount && listTotal != null && total != null && (
-                    <span className="save-chip">{plan.discount.discountType === 'flat' ? `${money(listTotal - total)} off today` : `−${plan.discountPercent}% today`}</span>
+                    <span className="save-chip">{plan.discount.discountType === 'flat' ? `${money(listTotal - total)} off today` : `−${effectiveDiscountPercent}% today`}</span>
                   )}
                 </>
               )}

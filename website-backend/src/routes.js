@@ -68,14 +68,17 @@ const otpVerifyLimiter = rateLimit({
   message: { error: 'Too many verification attempts. Please wait a few minutes.' },
 });
 
-async function sendVerificationEmail(to, otp) {
+async function sendTransactionalEmail({ to, subject, text, html, tag }) {
   const sendgridKey = process.env.SENDGRID_API_KEY;
   if (!sendgridKey || sendgridKey.startsWith('SG.Dummy')) {
-    console.error(`[EmailVerification] ❌ SENDGRID_API_KEY is not configured or dummy on website backend.`);
+    console.error(`[${tag}] ❌ SENDGRID_API_KEY is not configured or dummy on website backend.`);
     return { delivered: false, error: 'Email service is not configured. Please contact support.' };
   }
 
   const fromEmail = process.env.EMAIL_FROM_ADDRESS || 'noreply@happypix.com.au';
+  const fromName = process.env.EMAIL_FROM_NAME || 'HappyPix';
+  const replyTo = process.env.EMAIL_REPLY_TO || 'support@happypix.com.au';
+
   try {
     const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
       method: 'POST',
@@ -85,93 +88,82 @@ async function sendVerificationEmail(to, otp) {
       },
       body: JSON.stringify({
         personalizations: [{ to: [{ email: to }] }],
-        from: { email: fromEmail, name: 'HappyPix' },
-        subject: 'HappyPix — Verify your email address',
+        from: { email: fromEmail, name: fromName },
+        reply_to: { email: replyTo, name: 'HappyPix Support' },
+        subject,
+        tracking_settings: {
+          click_tracking: { enable: false, enable_text: false },
+          open_tracking: { enable: false },
+        },
         content: [
-          {
-            type: 'text/html',
-            value: `
-              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #ffffff; border: 1px solid #eaeaea; border-radius: 16px;">
-                <h2 style="color: #111827; margin: 0 0 16px; font-size: 22px;">Confirm your email address</h2>
-                <p style="color: #4b5563; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
-                  Welcome to HappyPix! Please enter this 6-digit verification code to confirm your email and complete your subscription setup:
-                </p>
-                <div style="background: #fdf2f8; border: 1.5px dashed #f472b6; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 24px;">
-                  <span style="font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #db2777;">${otp}</span>
-                </div>
-                <p style="color: #6b7280; font-size: 13px; margin: 0;">
-                  This code expires in 10 minutes. If you did not request this, please disregard this email.
-                </p>
-              </div>
-            `,
-          },
+          { type: 'text/plain', value: text },
+          { type: 'text/html', value: html },
         ],
       }),
     });
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      console.error('[EmailVerification] SendGrid API returned error:', res.status, errText);
+      console.error(`[${tag}] SendGrid API returned error:`, res.status, errText);
       return { delivered: false, error: errText || `HTTP ${res.status}` };
     }
     return { delivered: true };
   } catch (err) {
-    console.error('[EmailVerification] Failed to send email:', err.message);
+    console.error(`[${tag}] Failed to send email:`, err.message);
     return { delivered: false, error: err.message };
   }
 }
 
+async function sendVerificationEmail(to, otp) {
+  const replyTo = process.env.EMAIL_REPLY_TO || 'support@happypix.com.au';
+  return sendTransactionalEmail({
+    to,
+    tag: 'EmailVerification',
+    subject: 'HappyPix Email Verification Code',
+    text: `Welcome to HappyPix!\n\nYour 6-digit email verification code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request this, you can safely ignore this message.\n\nHappyPix · https://happypix.com.au · Support: ${replyTo}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #ffffff; border: 1px solid #eaeaea; border-radius: 16px;">
+        <h2 style="color: #111827; margin: 0 0 16px; font-size: 22px;">Confirm your email address</h2>
+        <p style="color: #4b5563; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+          Welcome to HappyPix! Please enter this 6-digit verification code to confirm your email and complete your subscription setup:
+        </p>
+        <div style="background: #fdf2f8; border: 1.5px dashed #f472b6; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 24px;">
+          <span style="font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #db2777;">${otp}</span>
+        </div>
+        <p style="color: #6b7280; font-size: 13px; margin: 0;">
+          This code expires in 10 minutes. If you did not request this, please disregard this email.
+        </p>
+        <hr style="border: none; border-top: 1px solid #f3f4f6; margin: 22px 0 12px;" />
+        <p style="color: #9ca3af; font-size: 12px; margin: 0;">HappyPix · happypix.com.au · Support: ${replyTo}</p>
+      </div>
+    `,
+  });
+}
+
 async function sendPasswordResetEmail(to, otp) {
-  const sendgridKey = process.env.SENDGRID_API_KEY;
-  if (!sendgridKey || sendgridKey.startsWith('SG.Dummy')) {
-    console.error(`[PasswordReset] ❌ SENDGRID_API_KEY is not configured or dummy on website backend.`);
-    return { delivered: false, error: 'Email service is not configured. Please contact support.' };
-  }
-
-  const fromEmail = process.env.EMAIL_FROM_ADDRESS || 'noreply@happypix.com.au';
-  try {
-    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${sendgridKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: to }] }],
-        from: { email: fromEmail, name: 'HappyPix' },
-        subject: 'HappyPix — Password Reset Code',
-        content: [
-          {
-            type: 'text/html',
-            value: `
-              <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #ffffff; border: 1px solid #eaeaea; border-radius: 16px;">
-                <h2 style="color: #111827; margin: 0 0 16px; font-size: 22px;">Reset your HappyPix password</h2>
-                <p style="color: #4b5563; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
-                  We received a request to reset your password. Use the verification code below to set a new password:
-                </p>
-                <div style="background: #fdf2f8; border: 1.5px dashed #f472b6; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 24px;">
-                  <span style="font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #db2777;">${otp}</span>
-                </div>
-                <p style="color: #6b7280; font-size: 13px; margin: 0;">
-                  This code expires in 10 minutes. If you did not request a password reset, you can safely ignore this email.
-                </p>
-              </div>
-            `,
-          },
-        ],
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      console.error('[PasswordReset] SendGrid API error:', res.status, errText);
-      return { delivered: false, error: errText || `HTTP ${res.status}` };
-    }
-    return { delivered: true };
-  } catch (err) {
-    console.error('[PasswordReset] Failed to send email:', err.message);
-    return { delivered: false, error: err.message };
-  }
+  const replyTo = process.env.EMAIL_REPLY_TO || 'support@happypix.com.au';
+  return sendTransactionalEmail({
+    to,
+    tag: 'PasswordReset',
+    subject: 'HappyPix Password Reset Code',
+    text: `Your HappyPix password reset code is: ${otp}\n\nThis code expires in 10 minutes. If you did not request a password reset, you can safely ignore this message.\n\nHappyPix · https://happypix.com.au · Support: ${replyTo}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #ffffff; border: 1px solid #eaeaea; border-radius: 16px;">
+        <h2 style="color: #111827; margin: 0 0 16px; font-size: 22px;">Reset your HappyPix password</h2>
+        <p style="color: #4b5563; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+          We received a request to reset your password. Use the verification code below to set a new password:
+        </p>
+        <div style="background: #fdf2f8; border: 1.5px dashed #f472b6; border-radius: 12px; padding: 18px; text-align: center; margin-bottom: 24px;">
+          <span style="font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #db2777;">${otp}</span>
+        </div>
+        <p style="color: #6b7280; font-size: 13px; margin: 0;">
+          This code expires in 10 minutes. If you did not request a password reset, you can safely ignore this email.
+        </p>
+        <hr style="border: none; border-top: 1px solid #f3f4f6; margin: 22px 0 12px;" />
+        <p style="color: #9ca3af; font-size: 12px; margin: 0;">HappyPix · happypix.com.au · Support: ${replyTo}</p>
+      </div>
+    `,
+  });
 }
 
 // ─── JWT & Auth Token Helpers ──────────────────────────────
@@ -759,7 +751,7 @@ router.post('/checkout/order', checkoutLimiter, async (req, res) => {
     if (periodListPrice == null) {
       return fail(res, 400, 'This plan is priced by our sales team — tell us about your requirement and we will set it up.', 'CONTACT_SALES');
     }
-    const pricing = planPricing({ ...plan, price: periodListPrice });
+    const pricing = planPricing({ ...plan, price: periodListPrice }, new Date(), billingPeriod);
     const addonKeys = Array.isArray(body.addonKeys) ? [...new Set(body.addonKeys.map((k) => String(k).toLowerCase().trim()))].slice(0, 10) : [];
     const addons = [];
     let addonsTotal = 0;
@@ -1266,7 +1258,7 @@ router.post('/internal/downloads', downloadLimiter, async (req, res) => {
     const download = await GuestDownload.create({
       downloadId, compositeUrl, photoUrls: urls, eventName, organizationName, sessionId, expiresAt,
     });
-    const base = String(process.env.WEBSITE_URL || process.env.WEBSITE_PUBLIC_URL || 'https://happypix.vercel.app').replace(/\/+$/, '');
+    const base = String(process.env.WEBSITE_URL || process.env.WEBSITE_PUBLIC_URL || 'https://happypix.com.au').replace(/\/+$/, '');
     return ok(res, { downloadId: download.downloadId, url: `${base}/download/${download.downloadId}`, expiresAt }, 201);
   } catch (error) {
     console.error('internal/downloads failed:', error);

@@ -3,8 +3,8 @@
 // No demo fallback: if the backend is unreachable, callers show a real
 // error/empty state instead of pretending plans or payments exist.
 
-const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://webapi.happypix.app' : '')).replace(/\/+$/, '')
-export const CRM_URL = import.meta.env.VITE_CRM_URL || 'https://crm.happypix.app'
+const API_BASE = (import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://weburl.happypix.com.au' : '')).replace(/\/+$/, '')
+export const CRM_URL = import.meta.env.VITE_CRM_URL || 'https://crm.happypix.com.au'
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}/api${path}`, {
@@ -116,7 +116,7 @@ export function loadRazorpay() {
 // Production calls the API origin directly; in dev the /account-api proxy
 // in vite.config.js forwards to the main backend on :5000.
 const ACCOUNT_BASE = (
-  import.meta.env.VITE_ACCOUNT_API_URL || (import.meta.env.PROD ? 'https://api.happypix.app' : '/account-api')
+  import.meta.env.VITE_ACCOUNT_API_URL || (import.meta.env.PROD ? 'https://api.happypix.com.au' : '/account-api')
 ).replace(/\/+$/, '')
 
 async function accountRequest(path, options = {}) {

@@ -40,19 +40,31 @@ async function sendOtpEmail(to, otp, purpose = 'Password Reset') {
     }
     return;
   }
+  const fromEmail = process.env.EMAIL_FROM_ADDRESS || 'noreply@happypix.com.au';
+  const fromName = process.env.EMAIL_FROM_NAME || 'HappyPix';
+  const replyTo = process.env.EMAIL_REPLY_TO || 'support@happypix.com.au';
   try {
     sgMail.setApiKey(process.env.SENDGRID_API_KEY);
     await sgMail.send({
       to,
-      from: process.env.EMAIL_FROM_ADDRESS || 'noreply@happypix.com.au',
-      subject: `HappyPix — ${purpose} Code`,
-      text: `Your HappyPix ${purpose.toLowerCase()} code is: ${otp}. It will expire in 10 minutes. Do not share this code with anyone.`,
+      from: { email: fromEmail, name: fromName },
+      replyTo: { email: replyTo, name: 'HappyPix Support' },
+      subject: `HappyPix ${purpose} Code`,
+      trackingSettings: {
+        clickTracking: { enable: false, enableText: false },
+        openTracking: { enable: false },
+      },
+      text: `Your HappyPix ${purpose.toLowerCase()} verification code is: ${otp}\n\nThis code expires in 10 minutes. Do not share it with anyone.\nIf you did not request this, contact ${replyTo}.\n\nHappyPix · https://happypix.com.au`,
       html: `
-        <div style="font-family: sans-serif; padding: 20px; color: #111;">
-          <h2>HappyPix ${purpose}</h2>
-          <p>Your one-time verification code is:</p>
-          <div style="font-size: 28px; font-weight: bold; letter-spacing: 4px; padding: 12px 24px; background: #f4f4f5; display: inline-block; border-radius: 6px;">${otp}</div>
-          <p style="margin-top: 16px; color: #666; font-size: 14px;">This code will expire in 10 minutes. If you did not request this, please contact support.</p>
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 28px 24px; background: #ffffff; border: 1px solid #eaeaea; border-radius: 12px; color: #111827;">
+          <h2 style="margin: 0 0 12px; font-size: 20px;">HappyPix ${purpose}</h2>
+          <p style="margin: 0 0 18px; color: #4b5563; font-size: 14px; line-height: 1.5;">Use the verification code below to continue:</p>
+          <div style="font-family: monospace; font-size: 28px; font-weight: 700; letter-spacing: 5px; padding: 14px 24px; background: #f4f4f5; display: inline-block; border-radius: 8px;">${otp}</div>
+          <p style="margin: 18px 0 0; color: #6b7280; font-size: 13px; line-height: 1.5;">
+            This code expires in 10 minutes. If you did not request this, please ignore this email or contact ${replyTo}.
+          </p>
+          <hr style="border: none; border-top: 1px solid #f0f0f0; margin: 20px 0 12px;" />
+          <p style="margin: 0; color: #9ca3af; font-size: 12px;">HappyPix · happypix.com.au</p>
         </div>
       `,
     });

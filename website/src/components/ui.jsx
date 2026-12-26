@@ -104,8 +104,8 @@ export function Nav() {
             <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({ isActive }) => (isActive ? 'active' : '')}>{label}</NavLink>
           ))}
           <span style={{ display: 'flex', gap: 10, marginLeft: 6, alignItems: 'center' }} className="nav-mobile-cta">
-            <Link className="nav-btn btn-pink" to="/pricing#checkout" onClick={() => setOpen(false)}>Buy / Renew</Link>
-            {isAuthed ? (
+            <a className="nav-btn btn-outline-light" href="https://demo.happypix.com.au" target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>Try demo</a>
+            <Link className="nav-btn btn-pink" to="/pricing#checkout" onClick={() => setOpen(false)}>Buy / Renew</Link>            {isAuthed ? (
               <Link
                 className="nav-profile-pill"
                 to="/profile"

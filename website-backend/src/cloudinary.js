@@ -43,8 +43,12 @@ export async function signedPhotoUrl(rawUrl, { expiresInSec = 3600, downloadName
 
   // Cloudinary attachment download support
   if (rawUrl.includes('res.cloudinary.com') && downloadName) {
-    const safeName = String(downloadName).replace(/[^a-zA-Z0-9_.-]/g, '_');
-    return rawUrl.replace('/upload/', `/upload/fl_attachment:${safeName}/`);
+    // Strip file extension because Cloudinary's fl_attachment flag rejects '.' in the flag argument.
+    // Cloudinary automatically adds the file extension based on the image format.
+    const cleanBaseName = String(downloadName)
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '_');
+    return rawUrl.replace(/\/upload\/(?:fl_attachment:[^/]+\/)?/, `/upload/fl_attachment:${cleanBaseName}/`);
   }
 
   return rawUrl;

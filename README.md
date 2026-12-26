@@ -163,7 +163,7 @@ pages of the docs site.
 ## 4. Documentation
 
 Operator-facing guides live in the **docs site** (`docs-site/`, deployed to
-`docs.happypix.app`) — booth walkthroughs, CRM tours, hardware setup. Read those
+`docs.happypix.com.au`) — booth walkthroughs, CRM tours, hardware setup. Read those
 before the files below.
 
 This repository carries only what a person deploying or maintaining the system
@@ -267,8 +267,7 @@ node seed_templates.js
 cd crm
 npm install
 cp .env.example .env
-# Demo data, no backend:            VITE_MOCK=true
-# Real backend:                     VITE_MOCK=false  VITE_API_URL=http://localhost:5000
+# Real backend: VITE_API_URL=http://localhost:5000
 npm run dev
 ```
 
@@ -345,9 +344,9 @@ Detailed walkthrough: the CRM 101 page in the docs site.
 
 | Item | Value |
 |---|---|
-| Single monorepo | `github.com/Krishna-Vineet/local` |
+| Single monorepo | `github.com/happy-pix/HappypixV2` |
 | Default branch | `main` |
-| Active development branch | `arena/097e52ae-local` (this documentation snapshot) |
+| Active development branch | `main` |
 | Package managers | npm (5 apps) + pnpm (client-app workspace) |
 
 ### Environments

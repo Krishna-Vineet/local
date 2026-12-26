@@ -1420,25 +1420,20 @@ async function persistSessionPhoto(value, { organizationId, eventId, sessionId, 
     const mimetype = mimeMatch ? mimeMatch[1] : 'image/jpeg';
     const ext = mimetype.includes('png') ? 'png' : 'jpg';
 
-    if (storageReady) {
-      try {
-        const buffer = Buffer.from(base64Data, 'base64');
-        const uploadResult = await uploadToCloudinary({
-          buffer,
-          mimetype,
-          folder: `happypix/photos/${organizationId}/${eventId || 'no-event'}`,
-          originalname: isComposite ? `${sessionId}-composite.${ext}` : `${sessionId}-photo-${index}.${ext}`,
-          publicId: isComposite ? `${sessionId}-composite` : `${sessionId}-photo-${index}`,
-        });
-        const isLocalhostFallback =
-          typeof uploadResult.url === 'string' &&
-          (uploadResult.url.startsWith('http://localhost') || uploadResult.url.startsWith('http://127.0.0.1'));
-        if (!isLocalhostFallback && uploadResult.url) {
-          return { url: uploadResult.url, key: uploadResult.key };
-        }
-      } catch (err) {
-        console.error('⚠️ Cloudinary upload failed for session photo data URL:', err.message);
+    try {
+      const buffer = Buffer.from(base64Data, 'base64');
+      const uploadResult = await uploadToCloudinary({
+        buffer,
+        mimetype,
+        folder: `happypix/photos/${organizationId}/${eventId || 'no-event'}`,
+        originalname: isComposite ? `${sessionId}-composite.${ext}` : `${sessionId}-photo-${index}.${ext}`,
+        publicId: isComposite ? `${sessionId}-composite` : `${sessionId}-photo-${index}`,
+      });
+      if (uploadResult && uploadResult.url) {
+        return { url: uploadResult.url, key: uploadResult.key || '' };
       }
+    } catch (err) {
+      console.error('⚠️ Storage upload failed for session photo data URL:', err.message);
     }
     return value.length <= INLINE_PHOTO_MAX_CHARS ? { url: value, key: '' } : null;
   }

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.hardware.usb.*
 import android.os.Build
@@ -150,18 +151,82 @@ class PtpUsbModule(private val reactContext: ReactApplicationContext) :
                     val objData = getPtpObject(latestHandle)
                     if (objData != null && objData.isNotEmpty()) {
                         val file = File(reactContext.cacheDir, "nikon_capture_${System.currentTimeMillis()}.jpg")
-                        FileOutputStream(file).use { it.write(objData) }
 
+                        // Optimize raw 11-14MB camera capture to prevent OOM and upload timeouts
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(objData, 0, objData.size, bounds)
+                        val origW = bounds.outWidth
+                        val origH = bounds.outHeight
 
-                        val b64 = Base64.encodeToString(objData, Base64.NO_WRAP)
+                        var outWidth = if (origW > 0) origW else 1920
+                        var outHeight = if (origH > 0) origH else 1080
+                        var finalBytes = objData
+
+                        try {
+                            val maxDim = 2560
+                            var sampleSize = 1
+                            while ((origW / sampleSize) > maxDim || (origH / sampleSize) > maxDim) {
+                                sampleSize *= 2
+                            }
+                            if (sampleSize < 1) sampleSize = 1
+
+                            val decodeOptions = BitmapFactory.Options().apply {
+                                inSampleSize = sampleSize
+                                inPreferredConfig = Bitmap.Config.RGB_565
+                            }
+                            var decoded = BitmapFactory.decodeByteArray(objData, 0, objData.size, decodeOptions)
+                            if (decoded == null && sampleSize < 8) {
+                                val fallbackOptions = BitmapFactory.Options().apply {
+                                    inSampleSize = sampleSize * 2
+                                    inPreferredConfig = Bitmap.Config.RGB_565
+                                }
+                                decoded = BitmapFactory.decodeByteArray(objData, 0, objData.size, fallbackOptions)
+                            }
+
+                            if (decoded != null) {
+                                val curW = decoded.width
+                                val curH = decoded.height
+                                val scaledBitmap = if (Math.max(curW, curH) > maxDim) {
+                                    val scale = maxDim.toFloat() / Math.max(curW, curH)
+                                    val targetW = Math.max(1, Math.round(curW * scale))
+                                    val targetH = Math.max(1, Math.round(curH * scale))
+                                    val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                                    if (scaled != decoded) decoded.recycle()
+                                    scaled
+                                } else {
+                                    decoded
+                                }
+
+                                outWidth = scaledBitmap.width
+                                outHeight = scaledBitmap.height
+
+                                val baos = ByteArrayOutputStream()
+                                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+                                scaledBitmap.recycle()
+                                val compressed = baos.toByteArray()
+                                if (compressed.isNotEmpty()) {
+                                    finalBytes = compressed
+                                }
+                            }
+                        } catch (e: Throwable) {
+                            // Memory fallback safety
+                        }
+
+                        FileOutputStream(file).use { it.write(finalBytes) }
+
+                        val dataUrlString = if (finalBytes.size <= 4 * 1024 * 1024) {
+                            val b64 = Base64.encodeToString(finalBytes, Base64.NO_WRAP)
+                            "data:image/jpeg;base64,$b64"
+                        } else {
+                            "file://${file.absolutePath}"
+                        }
+
                         val map = Arguments.createMap().apply {
                             putString("id", "nikon-ptp-${System.currentTimeMillis()}")
                             putString("uri", "file://${file.absolutePath}")
-                            putString("dataUrl", "data:image/jpeg;base64,$b64")
-                            putInt("width", if (bounds.outWidth > 0) bounds.outWidth else 1920)
-                            putInt("height", if (bounds.outHeight > 0) bounds.outHeight else 1080)
+                            putString("dataUrl", dataUrlString)
+                            putInt("width", outWidth)
+                            putInt("height", outHeight)
                             putString("capturedAt", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).format(java.util.Date()))
                         }
                         promise.resolve(map)

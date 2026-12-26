@@ -95,12 +95,33 @@ function createWindow(): void {
     },
   })
 
+  let devRetries = 0
+  let devRetryTimer: ReturnType<typeof setTimeout> | null = null
+
+  mainWindow.on('closed', () => {
+    if (devRetryTimer) {
+      clearTimeout(devRetryTimer)
+      devRetryTimer = null
+    }
+    mainWindow = null
+  })
+
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     logRuntime('[main] Render process gone:', details)
   })
 
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
     logRuntime('[main] Failed to load:', errorCode, errorDescription, validatedURL)
+    // In `npm run dev`, Electron often opens before Vite finishes binding :8888.
+    // Retry connection-refused loads so the window does not stay stuck on a dark screen.
+    if (isDev() && validatedURL.startsWith('http://localhost:8888') && devRetries < 30) {
+      devRetries += 1
+      devRetryTimer = setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          void mainWindow.loadURL('http://localhost:8888')
+        }
+      }, 500)
+    }
   })
 
   mainWindow.webContents.on('dom-ready', () => {

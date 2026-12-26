@@ -70,7 +70,7 @@ router.post('/generate', publicRateLimiter, optionalDeviceAuth, async (req, res)
 
     await photoShare.save();
 
-    const clientUrl = process.env.CLIENT_URL || req.headers.origin || 'http://localhost:5173';
+    const clientUrl = process.env.WEBSITE_URL || req.headers.origin;
 
     res.status(201).json({
       success: true,

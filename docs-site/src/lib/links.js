@@ -23,10 +23,10 @@ function url(key, fallback) {
 // The production domains that exist right now. They are the *fallback*
 // only — a real deployment should set the variables.
 const LIVE = {
-  website: 'https://happypix.app',
-  crm: 'https://crm.happypix.app',
-  backend: 'https://api.happypix.app',
-  leadsApi: 'https://webapi.happypix.app',
+  website: 'https://happypix.com.au',
+  crm: 'https://crm.happypix.com.au',
+  backend: 'https://api.happypix.com.au',
+  leadsApi: 'https://weburl.happypix.com.au',
 };
 
 export const LINKS = {

@@ -420,8 +420,23 @@ function planAdminView(plan, doc, organizations, subscriptions) {
   };
 }
 
-const DISCOUNT_FIELDS = ['discountType', 'discountValue', 'discountLabel', 'discountStartsAt', 'discountEndsAt', 'discountMaxRedemptions'];
+const DISCOUNT_FIELDS = ['discountType', 'discountValue', 'discountLabel', 'discountStartsAt', 'discountEndsAt', 'discountMaxRedemptions', 'discountBillingPeriods'];
 const hasDiscountInput = (body) => DISCOUNT_FIELDS.some((field) => body[field] !== undefined);
+
+function discountReferencePrice(planLike, billingPeriods) {
+  const prices = billingPrices(planLike).inr || {};
+  const map = {
+    monthly: prices.monthly,
+    quarterly: prices.quarterly,
+    semiannual: prices.semiannual,
+    annual: prices.annual,
+  };
+  const selected = Array.isArray(billingPeriods) && billingPeriods.length > 0
+    ? billingPeriods.map((p) => map[p]).filter((v) => v != null && v > 0)
+    : Object.values(map).filter((v) => v != null && v > 0);
+  if (selected.length > 0) return Math.min(...selected);
+  return planLike.price ?? null;
+}
 
 router.get('/plans', requirePerm(PERMS.SUBSCRIPTION_PLANS_MANAGE), asyncRoute(async (req, res) => {
   const [catalog, organizations, subscriptions, docs] = await Promise.all([
@@ -445,7 +460,15 @@ router.post('/plans', requirePerm(PERMS.SUBSCRIPTION_PLANS_MANAGE), asyncRoute(a
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key)) throw badRequest('Plan key may contain lowercase letters, numbers and single hyphens.', 'BAD_PLAN_KEY');
   if (await SubscriptionPlan.findOne({ key })) throw conflict('A plan with this key already exists.', 'PLAN_EXISTS');
   const price = req.body.price === null || req.body.price === '' ? 0 : Number(req.body.price) || 0;
-  const discount = hasDiscountInput(req.body) ? parseDiscountInput(req.body, price) : normalizeDiscount({});
+  const priceMonthly = req.body.priceMonthly === undefined ? price : Number(req.body.priceMonthly) || null;
+  const priceQuarterly = req.body.priceQuarterly === undefined ? null : Number(req.body.priceQuarterly) || null;
+  const priceSemiannual = req.body.priceSemiannual === undefined ? null : Number(req.body.priceSemiannual) || null;
+  const priceAnnual = req.body.priceAnnual === undefined ? null : Number(req.body.priceAnnual) || null;
+  const discountRefPrice = discountReferencePrice(
+    { price, priceMonthly, priceQuarterly, priceSemiannual, priceAnnual },
+    req.body.discountBillingPeriods,
+  );
+  const discount = hasDiscountInput(req.body) ? parseDiscountInput(req.body, discountRefPrice) : normalizeDiscount({});
   const plan = await SubscriptionPlan.create({
     key,
     name: String(req.body.name || '').trim() || key,
@@ -487,24 +510,10 @@ router.put('/plans/:id', requirePerm(PERMS.SUBSCRIPTION_PLANS_MANAGE), asyncRout
       plan[field] = value;
     }
   }
-  // Discount campaign: validate against the (possibly just-updated) price
-  // and store the normalised window. Sending discountType 'none' clears it.
-  if (hasDiscountInput(req.body)) {
-    const merged = {
-      discountType: req.body.discountType !== undefined ? req.body.discountType : plan.discountType,
-      discountValue: req.body.discountValue !== undefined ? req.body.discountValue : plan.discountValue,
-      discountLabel: req.body.discountLabel !== undefined ? req.body.discountLabel : plan.discountLabel,
-      discountStartsAt: req.body.discountStartsAt !== undefined ? req.body.discountStartsAt : plan.discountStartsAt,
-      discountEndsAt: req.body.discountEndsAt !== undefined ? req.body.discountEndsAt : plan.discountEndsAt,
-      discountMaxRedemptions: req.body.discountMaxRedemptions !== undefined ? req.body.discountMaxRedemptions : plan.discountMaxRedemptions,
-      discountRedemptions: plan.discountRedemptions,
-    };
-    Object.assign(plan, parseDiscountInput(merged, plan.price));
-  }
   if (req.body.active !== undefined) plan.active = !!req.body.active;
   if (req.body.kind !== undefined && ['plan', 'addon'].includes(req.body.kind)) plan.kind = req.body.kind;
-for (const field of ['priceMonthly', 'priceQuarterly', 'priceSemiannual', 'priceAnnual']) {
-      if (req.body[field] !== undefined) {
+  for (const field of ['priceMonthly', 'priceQuarterly', 'priceSemiannual', 'priceAnnual']) {
+    if (req.body[field] !== undefined) {
       const value = req.body[field] === null || req.body[field] === '' ? null : Number(req.body[field]);
       if (value !== null && (!Number.isFinite(value) || value < 0)) throw badRequest(`${field} must be a non-negative amount.`, 'BAD_PLAN_PRICE');
       plan[field] = value;
@@ -514,6 +523,21 @@ for (const field of ['priceMonthly', 'priceQuarterly', 'priceSemiannual', 'price
   if (req.body.aiCredits !== undefined) plan.aiCredits = Math.max(0, Number(req.body.aiCredits) || 0);
   // Keep the legacy `price` mirror in step with the monthly INR price.
   if (plan.priceMonthly != null) plan.price = plan.priceMonthly;
+  // Discount campaign: validate against the (possibly just-updated) targeted period
+  // price and store the normalised window. Sending discountType 'none' clears it.
+  if (hasDiscountInput(req.body)) {
+    const merged = {
+      discountType: req.body.discountType !== undefined ? req.body.discountType : plan.discountType,
+      discountValue: req.body.discountValue !== undefined ? req.body.discountValue : plan.discountValue,
+      discountLabel: req.body.discountLabel !== undefined ? req.body.discountLabel : plan.discountLabel,
+      discountStartsAt: req.body.discountStartsAt !== undefined ? req.body.discountStartsAt : plan.discountStartsAt,
+      discountEndsAt: req.body.discountEndsAt !== undefined ? req.body.discountEndsAt : plan.discountEndsAt,
+      discountMaxRedemptions: req.body.discountMaxRedemptions !== undefined ? req.body.discountMaxRedemptions : plan.discountMaxRedemptions,
+      discountBillingPeriods: req.body.discountBillingPeriods !== undefined ? req.body.discountBillingPeriods : plan.discountBillingPeriods,
+      discountRedemptions: plan.discountRedemptions,
+    };
+    Object.assign(plan, parseDiscountInput(merged, discountReferencePrice(plan, merged.discountBillingPeriods)));
+  }
   await plan.save();
 
   // Issue #5: organizations on this plan immediately inherit the new limits.

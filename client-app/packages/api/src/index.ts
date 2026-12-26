@@ -511,30 +511,43 @@ export async function uploadBinaryToS3(
 
 // ── Environment Configuration & Active API instance ────────────────
 
-function resolveInitialApiUrl(): string | null {
+export const LIVE_BOOTH_API_URL = 'https://api.happypix.com.au';
+export const LIVE_WEBSITE_URL = 'https://happypix.com.au';
+
+function readEnvString(key: string): string | null {
   try {
     if (typeof Config !== 'undefined') {
-      const configUrl = Config.EXPO_PUBLIC_API_URL || Config.BOOTH_API_URL;
-      if (configUrl && typeof configUrl === 'string' && configUrl.trim().length > 0) {
-        return configUrl.trim();
-      }
+      const val = Config[key];
+      if (typeof val === 'string' && val.trim().length > 0) return val.trim();
     }
   } catch {
     // ignore
   }
-
   try {
     if (typeof process !== 'undefined' && process.env) {
-      const procUrl = process.env.EXPO_PUBLIC_API_URL || process.env.BOOTH_API_URL;
-      if (procUrl && typeof procUrl === 'string' && procUrl.trim().length > 0) {
-        return procUrl.trim();
-      }
+      const val = process.env[key];
+      if (typeof val === 'string' && val.trim().length > 0) return val.trim();
     }
   } catch {
     // ignore
   }
-
   return null;
+}
+
+/** Resolve the public website base URL used for guest QR download links. */
+export function resolveDownloadWebsiteBase(snapshotUrl?: string): string {
+  if (snapshotUrl && typeof snapshotUrl === 'string' && snapshotUrl.trim().length > 0) {
+    return snapshotUrl.trim().replace(/\/+$/, '');
+  }
+  const fromEnv = readEnvString('EXPO_PUBLIC_WEBSITE_URL');
+  if (fromEnv) {
+    return fromEnv.replace(/\/+$/, '');
+  }
+  return LIVE_WEBSITE_URL;
+}
+
+function resolveInitialApiUrl(): string | null {
+  return readEnvString('EXPO_PUBLIC_API_URL') || readEnvString('BOOTH_API_URL');
 }
 
 let activeApiUrl: string | null = resolveInitialApiUrl();
@@ -562,7 +575,7 @@ export function getBoothApiUrl(): string {
     if (isDev) {
       url = isAndroid ? 'http://10.0.2.2:5000' : 'http://localhost:5000';
     } else {
-      url = 'https://happypix-v2-backend.vercel.app';
+      url = LIVE_BOOTH_API_URL;
     }
   } else if (isAndroid) {
     url = url.replace(/http:\/\/localhost:5000/g, 'http://10.0.2.2:5000')

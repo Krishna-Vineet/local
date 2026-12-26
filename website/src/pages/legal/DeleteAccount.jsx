@@ -87,7 +87,7 @@ export default function DeleteAccount() {
                 date cancels the scheduled deletion automatically and restores the account.
               </div>
               <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 22 }}>
-                After the {policy.graceDays || 7}-day window closes, every event, device, photo, gallery, template, coupon,
+                After the {policy?.graceDays || 7}-day window closes, every event, device, photo, gallery, template, coupon,
                 ticket and team member belonging to the organization is deleted. Payment records and audit logs are
                 kept as financial and compliance records. A complete record of what was removed is archived before
                 anything is deleted.
@@ -115,7 +115,7 @@ export default function DeleteAccount() {
               <h2 className="h-md" style={{ marginBottom: 14 }}>Before you continue</h2>
               <ul className="delete-list">
                 <li><b>Everything goes.</b> Events, devices, photos, galleries, templates, coupons, tickets, settings and every team member.</li>
-                <li><b>It is scheduled, not immediate.</b> You have {policy.graceDays || 7} days. Signing in to the CRM cancels it automatically.</li>
+                <li><b>It is scheduled, not immediate.</b> You have {policy?.graceDays || 7} days. Signing in to the CRM cancels it automatically.</li>
                 <li><b>It cannot be undone after that.</b> Download the events and media you want to keep first.</li>
                 <li><b>Some records are kept.</b> Payment records and audit logs stay as financial and compliance records. A full archive of what was removed is stored before deletion.</li>
                 <li><b>Your plan is not refunded.</b> See the Subscription &amp; Cancellation Policy.</li>

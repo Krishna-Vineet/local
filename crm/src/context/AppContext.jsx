@@ -18,9 +18,13 @@ export function AppProvider({ children }) {
   // normalised immediately so every guard/permission check agrees.
   const [user, setUser] = useState(() => {
     const stored = getUser()
-    if (!stored) return null
+    if (!stored || !getToken()) return null
     const role = normalizeRole(stored.role)
-    return role && role !== stored.role ? { ...stored, role } : stored
+    if (!role) {
+      clearSession()
+      return null
+    }
+    return role !== stored.role ? { ...stored, role } : stored
   })
   const [orgNotice, setOrgNotice] = useState(null)
   const [toasts, setToasts] = useState([])
@@ -74,20 +78,47 @@ export function AppProvider({ children }) {
             location.hash = '#/login'
             return
           }
-          if (e && (e.status === 401 || e.code === 'SESSION_REVOKED')) {
+          if (e && (
+            e.status === 401
+            || ['SESSION_REVOKED', 'TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'NO_REFRESH_TOKEN', 'MISSING_REFRESH_TOKEN', 'USER_NOT_FOUND', 'ORG_MISSING', 'BAD_TOKEN', 'UNAUTHENTICATED'].includes(e.code)
+          )) {
             clearSession()
             setUser(null)
+            setOrgNotice(null)
             toast('Your session has expired — please sign in again.', 'info', 5000)
+            if (location.hash !== '#/login' && location.hash !== '#/forgot-password') {
+              location.hash = '#/login'
+            }
           }
         })
     }
     check()
     const iv = setInterval(check, 60_000)
     const onFocus = () => { if (document.visibilityState === 'visible') check() }
-    const onStorage = (ev) => { if (ev.key === 'hp_v2_token' && !ev.newValue) { setUser(null); location.hash = '#/login' } }
+    const onStorage = (ev) => { if (ev.key === 'hp_v2_token' && !ev.newValue) { setUser(null); setOrgNotice(null); location.hash = '#/login' } }
+    const onExpired = (ev) => {
+      if (dead) return
+      const detail = ev?.detail || {}
+      clearSession()
+      setUser(null)
+      setOrgNotice(null)
+      if (detail.banned || detail.code === 'ORG_BANNED') {
+        sessionStorage.setItem('hp_login_notice', detail.message || 'This organization has been banned.')
+      }
+      if (location.hash !== '#/login' && location.hash !== '#/forgot-password') {
+        location.hash = '#/login'
+      }
+    }
     document.addEventListener('visibilitychange', onFocus)
     window.addEventListener('storage', onStorage)
-    return () => { dead = true; clearInterval(iv); document.removeEventListener('visibilitychange', onFocus); window.removeEventListener('storage', onStorage) }
+    window.addEventListener('hp:session-expired', onExpired)
+    return () => {
+      dead = true
+      clearInterval(iv)
+      document.removeEventListener('visibilitychange', onFocus)
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('hp:session-expired', onExpired)
+    }
   }, [user?.id])
 
   const login = useCallback(async (email, password) => {

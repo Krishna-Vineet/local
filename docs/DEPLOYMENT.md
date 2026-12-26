@@ -8,12 +8,12 @@ project sets its own **Root Directory**.
 
 | Hostname | Root directory | What it is |
 |---|---|---|
-| `happypix.app` | `website` | Marketing site, checkout, guest downloads, legal pages |
-| `crm.happypix.app` | `crm` | Operator console |
-| `api.happypix.app` | `backend` | Main API: auth, events, booth, payments, account deletion |
-| `webapi.happypix.app` | `website-backend` | Plans, checkout, leads, guest downloads |
-| `demo.happypix.app` | `booth-demo` | Public booth walkthrough |
-| `docs.happypix.app` | `docs-site` | Operator documentation |
+| `happypix.com.au` | `website` | Marketing site, checkout, guest downloads, legal pages |
+| `crm.happypix.com.au` | `crm` | Operator console |
+| `api.happypix.com.au` | `backend` | Main API: auth, events, booth, payments, account deletion |
+| `webapi.happypix.com.au` | `website-backend` | Plans, checkout, leads, guest downloads |
+| `demo.happypix.com.au` | `booth-demo` | Public booth walkthrough |
+| `docs.happypix.com.au` | `docs-site` | Operator documentation |
 
 The website needs **two** API origins: `VITE_API_URL` → `webapi` for plans and
 checkout, `VITE_ACCOUNT_API_URL` → `api` for account deletion. That split is
@@ -42,7 +42,7 @@ any more; `ALLOWED_ORIGINS` is the source of truth, plus a regex that allows
 error — it presents as "sign-in does nothing" while `curl` works fine.
 
 ```
-ALLOWED_ORIGINS=https://happypix.app,https://www.happypix.app,https://crm.happypix.app,https://webapi.happypix.app,https://demo.happypix.app,https://docs.happypix.app
+ALLOWED_ORIGINS=https://happypix.com.au,https://www.happypix.com.au,https://crm.happypix.com.au,https://webapi.happypix.com.au,https://demo.happypix.com.au,https://docs.happypix.com.au
 ```
 
 Comma-separated, no spaces, no trailing slash. Later, set the same list for
@@ -64,8 +64,7 @@ does nothing to an existing deployment — redeploy.
 | `RAZORPAY_KEY_ID` / `_KEY_SECRET` | live keys |
 | `SENDGRID_API_KEY` | without it, OTP mail is silently skipped |
 | `EMAIL_FROM_ADDRESS` | `noreply@happypix.com.au` |
-| `CLIENT_URL` | `https://crm.happypix.app` |
-| `WEBSITE_URL` | `https://happypix.app` |
+| `WEBSITE_URL` | `https://happypix.com.au` |
 | `ALLOWED_ORIGINS` | see above |
 
 `generateDocsAtlas` and the docs endpoints read these too — run
@@ -75,16 +74,16 @@ does nothing to an existing deployment — redeploy.
 ### `website`
 
 ```
-VITE_API_URL=https://webapi.happypix.app
-VITE_ACCOUNT_API_URL=https://api.happypix.app
-VITE_CRM_URL=https://crm.happypix.app
+VITE_API_URL=https://webapi.happypix.com.au
+VITE_ACCOUNT_API_URL=https://api.happypix.com.au
+VITE_CRM_URL=https://crm.happypix.com.au
 ```
 
 ### `crm`
 
 ```
-VITE_API_URL=https://api.happypix.app
-VITE_WEBSITE_URL=https://happypix.app
+VITE_API_URL=https://api.happypix.com.au
+VITE_WEBSITE_URL=https://happypix.com.au
 VITE_SUPPORT_EMAIL=support@happypix.com.au
 ```
 
@@ -109,9 +108,9 @@ works — the "works until you press F5" bug.
 ## Verify after deploying
 
 ```bash
-curl -s https://api.happypix.app/api/health
-curl -s https://api.happypix.app/api/account/policy      # must return graceDays
-curl -s https://webapi.happypix.app/api/plans            # must return a catalogue
+curl -s https://api.happypix.com.au/api/health
+curl -s https://api.happypix.com.au/api/account/policy      # must return graceDays
+curl -s https://webapi.happypix.com.au/api/plans            # must return a catalogue
 ```
 
 Then, in a browser: sign in to the CRM → open **Organization Defaults → Danger
@@ -122,7 +121,7 @@ one ₹1 live payment → hard-refresh a deep route on each app.
 Finally, confirm the sweep by hand:
 
 ```bash
-curl -H "x-cron-secret: $CRON_SECRET" https://api.happypix.app/api/cron/check-expirations
+curl -H "x-cron-secret: $CRON_SECRET" https://api.happypix.com.au/api/cron/check-expirations
 ```
 
 The JSON must contain `deletions`. If it does not, you are on an old deployment.

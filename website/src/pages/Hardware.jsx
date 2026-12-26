@@ -82,59 +82,76 @@ export default function Hardware() {
         </div>
       </section>
 
-      {/* ─── Hardware Positioning: Studio Desktop vs Portable Tablet (Issue #11) ─── */}
-      <section className="section" style={{ background: '#fdfbfe', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
+      <section className="section section-cream" style={{ borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
         <div className="wrap">
           <Reveal className="section-head">
-            <span className="kicker c-pink">Hardware Guide</span>
-            <h2 className="h-lg">Which setup is <span className="accent-it" style={{ color: 'var(--pink)' }}>right for your booth?</span></h2>
-            <p className="lead">Different events need different gear. Here is clear, honest positioning to choose between a studio rig and a roaming setup.</p>
+            <span className="kicker c-pink">Choose your setup</span>
+            <h2 className="h-lg">Built for the booth you <span className="accent-it" style={{ color: 'var(--pink)' }}>actually run.</span></h2>
+            <p className="lead">Settle in at a studio rig or take the party on the road — HappyPix works your way.</p>
           </Reveal>
-          <Reveal>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24, marginTop: 24 }}>
-              {/* Studio Setup Card */}
-              <div style={{ background: '#fff', borderRadius: 16, border: '2px solid #5F4CAA', padding: '28px 26px', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 24px rgba(95,76,170,0.08)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 10, background: 'rgba(95,76,170,0.1)', color: '#5F4CAA', display: 'grid', placeItems: 'center', fontSize: 22 }}>🖥️</div>
-                  <div>
-                    <h3 style={{ fontSize: 19, fontWeight: 700, margin: 0, color: 'var(--ink)' }}>DSLR & Studio Setup</h3>
-                    <div style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>Windows PC / Laptop (Desktop Kiosk)</div>
-                  </div>
-                </div>
-                <p style={{ fontSize: 14.5, color: 'var(--ink-2)', lineHeight: 1.6, marginBottom: 16 }}>
-                  <b>Best for:</b> High-volume weddings, corporate brand activations, permanent venue kiosks, and studio lighting setups.
-                </p>
-                <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px', display: 'grid', gap: 10, fontSize: 13.5, color: 'var(--ink-2)' }}>
-                  <li style={{ display: 'flex', gap: 8 }}><span>✅</span> <div><b>Camera:</b> Canon & Nikon DSLR / Mirrorless via high-speed USB cable (native C++ SDK drivers).</div></li>
-                  <li style={{ display: 'flex', gap: 8 }}><span>✅</span> <div><b>Printer:</b> DNP dye-sub printers via USB (DS620A, RX1HS, QW410) with ~12s dry prints.</div></li>
-                  <li style={{ display: 'flex', gap: 8 }}><span>✅</span> <div><b>Advantage:</b> Zero shutter lag, real-time mirrorless live-view, and heavy-duty thermal print spooling.</div></li>
-                </ul>
-                <div style={{ marginTop: 'auto', padding: '12px 14px', borderRadius: 8, background: 'rgba(95,76,170,0.06)', fontSize: 12.5, color: '#5F4CAA', fontWeight: 600 }}>
-                  👉 <b>Recommendation:</b> If you need physical dye-sub prints and a professional DSLR/studio flash, run the Windows App.
-                </div>
-              </div>
 
-              {/* Portable Setup Card */}
-              <div style={{ background: '#fff', borderRadius: 16, border: '2px solid #EA097F', padding: '28px 26px', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 24px rgba(234,9,127,0.08)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 10, background: 'rgba(234,9,127,0.1)', color: '#EA097F', display: 'grid', placeItems: 'center', fontSize: 22 }}>📱</div>
+          <Reveal>
+            <div className="grid-2" style={{ gap: 22, marginTop: 34 }}>
+              <article style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 18, padding: 30, display: 'flex', flexDirection: 'column', boxShadow: '0 14px 40px rgba(28,24,39,.07)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 22 }}>
                   <div>
-                    <h3 style={{ fontSize: 19, fontWeight: 700, margin: 0, color: 'var(--ink)' }}>Portable & Roaming Booth</h3>
-                    <div style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600 }}>iPad & Android Tablets (Mobile App)</div>
+                    <span className="chip" style={{ background: 'rgba(95,76,170,.1)', color: '#5F4CAA' }}>Studio / permanent</span>
+                    <h3 style={{ fontSize: 27, lineHeight: 1.1, margin: '15px 0 5px' }}>The full kit</h3>
+                    <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>Windows desktop kiosk</p>
                   </div>
+                  <div style={{ width: 58, height: 58, flex: '0 0 58px', border: '1px solid rgba(95,76,170,.2)', borderRadius: 14, background: 'rgba(95,76,170,.08)', color: '#5F4CAA', display: 'grid', placeItems: 'center', fontSize: 26 }} aria-hidden="true">▰</div>
                 </div>
-                <p style={{ fontSize: 14.5, color: 'var(--ink-2)', lineHeight: 1.6, marginBottom: 16 }}>
-                  <b>Best for:</b> Roaming booth attendants, birthdays, pop-up events, compact party corners, and selfie kiosks.
-                </p>
-                <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px', display: 'grid', gap: 10, fontSize: 13.5, color: 'var(--ink-2)' }}>
-                  <li style={{ display: 'flex', gap: 8 }}><span>✅</span> <div><b>Camera Option 1:</b> iPad / Tablet built-in pro front camera (instant, clean, no external gear).</div></li>
-                  <li style={{ display: 'flex', gap: 8 }}><span>✅</span> <div><b>Camera Option 2:</b> Canon CCAPI over Wi-Fi (EOS R50, R100, M50 II wireless remote trigger on same Wi-Fi/Hotspot).</div></li>
-                  <li style={{ display: 'flex', gap: 8 }}><span>✅</span> <div><b>Advantage:</b> 100% wireless freedom, battery-powered portability, instant guest QR downloads.</div></li>
-                </ul>
-                <div style={{ marginTop: 'auto', padding: '12px 14px', borderRadius: 8, background: 'rgba(234,9,127,0.06)', fontSize: 12.5, color: '#EA097F', fontWeight: 600 }}>
-                  👉 <b>Recommendation:</b> If you want an ultra-portable roaming setup with zero cables, run the iPad / Tablet App.
+
+                <p style={{ fontSize: 15.5, lineHeight: 1.65, margin: '0 0 22px' }}>Made for high-volume weddings, corporate activations and venue installations where every print counts.</p>
+
+                <div className="tbl-wrap" style={{ border: 0, margin: '0 0 22px' }}>
+                  <table className="tbl" style={{ fontSize: 13.5 }}>
+                    <tbody>
+                      <tr><td style={{ width: '28%' }}><b>Camera</b></td><td>Canon or Nikon DSLR / mirrorless over USB with native SDK control.</td></tr>
+                      <tr><td><b>Printer</b></td><td>DNP DS620A, RX1HS or QW410 over USB.</td></tr>
+                      <tr><td><b>The upside</b></td><td>Fast capture, full studio-light control and heavy-duty print spooling.</td></tr>
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+
+                <div style={{ marginTop: 'auto', borderTop: '1px solid var(--line)', paddingTop: 18, color: '#5F4CAA', fontSize: 13.5 }}>
+                  <b>Choose this for</b> physical dye-sub prints and a professional DSLR or studio flash setup.
+                </div>
+              </article>
+
+              <article style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 18, padding: 30, display: 'flex', flexDirection: 'column', boxShadow: '0 14px 40px rgba(234,9,127,.07)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 22 }}>
+                  <div>
+                    <span className="chip chip-pink">Portable / roaming</span>
+                    <h3 style={{ fontSize: 27, lineHeight: 1.1, margin: '15px 0 5px' }}>The light-touch kit</h3>
+                    <p style={{ margin: 0, color: 'var(--muted)', fontSize: 14 }}>iPad or Android tablet</p>
+                  </div>
+                  <div style={{ width: 58, height: 58, flex: '0 0 58px', border: '1px solid rgba(234,9,127,.18)', borderRadius: 14, background: 'rgba(234,9,127,.07)', color: '#EA097F', display: 'grid', placeItems: 'center', fontSize: 26 }} aria-hidden="true">▯</div>
+                </div>
+
+                <p style={{ fontSize: 15.5, lineHeight: 1.65, margin: '0 0 22px' }}>Made for roaming attendants, birthdays, pop-ups and compact party corners where setup time matters.</p>
+
+                <div className="tbl-wrap" style={{ border: 0, margin: '0 0 22px' }}>
+                  <table className="tbl" style={{ fontSize: 13.5 }}>
+                    <tbody>
+                      <tr><td style={{ width: '28%' }}><b>Camera</b></td><td>The tablet camera, or a Canon EOS R50, R100 or M50 II over CCAPI Wi-Fi.</td></tr>
+                      <tr><td><b>Prints</b></td><td>Guest photos and QR downloads; pair with a compatible mobile print workflow.</td></tr>
+                      <tr><td><b>The upside</b></td><td>Wireless, battery-powered and quick to move from room to room.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div style={{ marginTop: 'auto', borderTop: '1px solid var(--line)', paddingTop: 18, color: '#EA097F', fontSize: 13.5 }}>
+                  <b>Choose this for</b> maximum portability and a setup with few or no cables.
+                </div>
+              </article>
+            </div>
+          </Reveal>
+
+          <Reveal style={{ marginTop: 22 }}>
+            <div className="sticky-note" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+              <span>Not sure which direction suits your events? Tell us what you are already carrying.</span>
+              <Link to="/contact" className="c-pink" style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>Ask about my setup →</Link>
             </div>
           </Reveal>
         </div>

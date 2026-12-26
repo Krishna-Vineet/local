@@ -25,6 +25,12 @@ const subscriptionPlanSchema = new mongoose.Schema(
     // purchases. Incremented atomically by website checkout activation.
     discountMaxRedemptions: { type: Number, default: 0 },
     discountRedemptions: { type: Number, default: 0 },
+    // Empty = applies to all billing durations; non-empty = restricted to listed durations
+    discountBillingPeriods: {
+      type: [String],
+      enum: ['monthly', 'quarterly', 'semiannual', 'annual'],
+      default: [],
+    },
     durationMonths: { type: Number, required: true },
     durationLabel: { type: String, required: true },
     devices: { type: Number, required: true },

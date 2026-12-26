@@ -211,6 +211,37 @@ test('discount client-count cap stops the campaign at the limit', () => {
   assert.equal(parsed.discountMaxRedemptions, 50);
 });
 
+test('discountBillingPeriods restricts discount to selected durations (e.g. 1M only, not 12M)', () => {
+  const now = new Date('2026-06-15T12:00:00Z');
+  const monthlyOnly = {
+    price: 1099,
+    discountType: 'flat',
+    discountValue: 300,
+    discountLabel: 'First Month Offer',
+    discountBillingPeriods: ['monthly'],
+  };
+  assert.equal(isDiscountActive(monthlyOnly, now, 'monthly'), true);
+  assert.equal(planPricing(monthlyOnly, now, 'monthly').effectivePrice, 799);
+  assert.equal(isDiscountActive(monthlyOnly, now, 'quarterly'), false);
+  assert.equal(isDiscountActive(monthlyOnly, now, 'semiannual'), false);
+  assert.equal(isDiscountActive(monthlyOnly, now, 'annual'), false);
+  assert.equal(planPricing({ ...monthlyOnly, price: 5988 }, now, 'annual').effectivePrice, 5988);
+  assert.equal(planPricing({ ...monthlyOnly, price: 5988 }, now, 'annual').discountAmount, 0);
+
+  // Empty array / omitted applies to every duration (backward compatible)
+  const allDurations = { price: 1099, discountType: 'percent', discountValue: 10, discountBillingPeriods: [] };
+  assert.equal(isDiscountActive(allDurations, now, 'monthly'), true);
+  assert.equal(isDiscountActive(allDurations, now, 'annual'), true);
+
+  // Normalisation deduplicates & drops invalid period names
+  const parsed = parseDiscountInput({
+    discountType: 'percent',
+    discountValue: 15,
+    discountBillingPeriods: ['monthly', 'MONTHLY', 'invalid', 'quarterly'],
+  }, 1099);
+  assert.deepEqual(parsed.discountBillingPeriods, ['monthly', 'quarterly']);
+});
+
 test('storage limits: defined across plans, augmented by add-ons, and enforced by assertStorageLimit (#10)', async () => {
   // Plan catalog default limits
   assert.equal(planSync('trial').storageLimitGB, 2);

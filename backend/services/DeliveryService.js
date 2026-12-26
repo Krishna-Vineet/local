@@ -45,21 +45,36 @@ class EmailProvider extends DeliveryProvider {
 
     const safeUrl = encodeURI(String(secureUrl || '').trim());
     
+    const fromEmail = process.env.EMAIL_FROM_ADDRESS || 'noreply@happypix.com.au';
+    const fromName = process.env.EMAIL_FROM_NAME || 'HappyPix';
+    const replyTo = process.env.EMAIL_REPLY_TO || 'support@happypix.com.au';
+
     try {
       const msg = {
         to: cleanEmail,
-        from: process.env.EMAIL_FROM_ADDRESS || 'noreply@happypix.com.au',
-        subject: 'Your HappyPix Memories! 📸',
-        text: `Thanks for joining the fun! View and download your photos here: ${safeUrl}`,
+        from: { email: fromEmail, name: fromName },
+        replyTo: { email: replyTo, name: 'HappyPix Support' },
+        subject: 'Your HappyPix Photos Are Ready',
+        trackingSettings: {
+          clickTracking: { enable: false, enableText: false },
+          openTracking: { enable: false },
+        },
+        text: `Your HappyPix event photos are ready!\n\nView and download your photos here:\n${safeUrl}\n\nNote: Photo links remain available for 24 hours.\nNeed help? Contact ${replyTo}\n\nHappyPix · https://happypix.com.au`,
         html: `
-          <div style="font-family: sans-serif; text-align: center; padding: 30px; background-color: #f3f4f6;">
-            <div style="background-color: white; padding: 40px; border-radius: 12px; max-width: 500px; margin: 0 auto; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
-              <h2 style="color: #111;">Your HappyPix Memories! 📸</h2>
-              <p style="color: #444; font-size: 16px;">Thanks for joining the fun. Click the button below to view and download your photos.</p>
-              <a href="${escapeHtml(safeUrl)}" style="background-color: #7c3aed; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; display: inline-block; margin-top: 20px; font-weight: bold; font-size: 16px;">
-                View Photos
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center; padding: 28px 16px; background-color: #f3f4f6;">
+            <div style="background-color: #ffffff; padding: 36px 28px; border-radius: 12px; max-width: 500px; margin: 0 auto; border: 1px solid #e5e7eb;">
+              <h2 style="color: #111827; margin: 0 0 12px;">Your HappyPix Photos Are Ready</h2>
+              <p style="color: #4b5563; font-size: 15px; line-height: 1.5; margin: 0 0 22px;">
+                Thank you for capturing your moments at the booth. Open the link below to view and download your photos.
+              </p>
+              <a href="${escapeHtml(safeUrl)}" style="background-color: #ea097f; color: #ffffff; padding: 13px 26px; text-decoration: none; border-radius: 8px; display: inline-block; font-weight: 600; font-size: 15px;">
+                View &amp; Download Photos
               </a>
-              <p style="margin-top: 30px; color: #888; font-size: 12px;">Powered by HappyPix</p>
+              <p style="margin-top: 22px; color: #6b7280; font-size: 12px; line-height: 1.5;">
+                If the button does not work, copy and open this link: ${escapeHtml(safeUrl)}
+              </p>
+              <hr style="border: none; border-top: 1px solid #f0f0f0; margin: 20px 0 12px;" />
+              <p style="margin: 0; color: #9ca3af; font-size: 12px;">HappyPix · happypix.com.au · Support: ${escapeHtml(replyTo)}</p>
             </div>
           </div>
         `,
@@ -244,7 +259,7 @@ class DeliveryService {
         throw new Error('Unsupported delivery method');
     }
 
-    const clientUrl = process.env.CLIENT_URL || 'https://happypix.vercel.app';
+    const clientUrl = process.env.WEBSITE_URL;
     const secureUrl = `${clientUrl}/share/${photoShare.tokenHash}`;
 
     // Attempt actual delivery

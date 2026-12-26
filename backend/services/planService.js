@@ -171,6 +171,8 @@ const DEFAULT_BY_KEY = Object.fromEntries(DEFAULT_PLAN_CATALOG.map((plan) => [pl
 // The discount applies only while `now` is inside the window. All price
 // maths lives here so CRM, checkout and the public website never disagree.
 
+export const VALID_DISCOUNT_BILLING_PERIODS = Object.freeze(['monthly', 'quarterly', 'semiannual', 'annual']);
+
 export const NO_DISCOUNT = Object.freeze({
   discountType: 'none',
   discountValue: 0,
@@ -178,6 +180,7 @@ export const NO_DISCOUNT = Object.freeze({
   discountStartsAt: null,
   discountEndsAt: null,
   discountMaxRedemptions: 0,
+  discountBillingPeriods: [],
 });
 
 // Catalogue plans start with no discount; platform admins add campaigns.
@@ -187,6 +190,7 @@ for (const plan of DEFAULT_PLAN_CATALOG) {
   plan.discountLabel = plan.discountLabel ?? NO_DISCOUNT.discountLabel;
   plan.discountStartsAt = plan.discountStartsAt ?? null;
   plan.discountEndsAt = plan.discountEndsAt ?? null;
+  plan.discountBillingPeriods = Array.isArray(plan.discountBillingPeriods) ? plan.discountBillingPeriods : [];
 }
 
 const toDateOrNull = (value) => {
@@ -200,6 +204,12 @@ export function normalizeDiscount(plan = {}) {
   const type = ['percent', 'flat'].includes(plan.discountType) ? plan.discountType : 'none';
   const value = Number(plan.discountValue);
   const maxRedemptions = Number(plan.discountMaxRedemptions);
+  const rawPeriods = Array.isArray(plan.discountBillingPeriods) ? plan.discountBillingPeriods : [];
+  const discountBillingPeriods = [...new Set(
+    rawPeriods
+      .map((p) => String(p || '').trim().toLowerCase())
+      .filter((p) => VALID_DISCOUNT_BILLING_PERIODS.includes(p)),
+  )];
   return {
     discountType: type,
     discountValue: type === 'none' || !Number.isFinite(value) || value < 0 ? 0 : value,
@@ -211,14 +221,22 @@ export function normalizeDiscount(plan = {}) {
     // the live counter, incremented by checkout on each activation.
     discountMaxRedemptions: Number.isFinite(maxRedemptions) && maxRedemptions > 0 ? Math.floor(maxRedemptions) : 0,
     discountRedemptions: Math.max(0, Math.floor(Number(plan.discountRedemptions) || 0)),
+    // Empty = applies to every duration; non-empty = restricted to listed durations
+    discountBillingPeriods,
   };
 }
 
-/** Is the plan's discount campaign live at `now`? */
-export function isDiscountActive(plan = {}, now = new Date()) {
+/** Is the plan's discount campaign live at `now` (and for `billingPeriod`, if given)? */
+export function isDiscountActive(plan = {}, now = new Date(), billingPeriod = null) {
   const discount = normalizeDiscount(plan);
   if (discount.discountType === 'none' || discount.discountValue <= 0) return false;
   if (plan.price == null || Number(plan.price) <= 0) return false; // free / contact-sales
+  if (billingPeriod) {
+    const normalizedPeriod = String(billingPeriod).trim().toLowerCase();
+    if (discount.discountBillingPeriods.length > 0 && !discount.discountBillingPeriods.includes(normalizedPeriod)) {
+      return false;
+    }
+  }
   const at = now instanceof Date ? now : new Date(now);
   // Time-based window
   if (discount.discountStartsAt && at < discount.discountStartsAt) return false;
@@ -229,15 +247,15 @@ export function isDiscountActive(plan = {}, now = new Date()) {
 }
 
 /**
- * Full pricing picture for one plan at `now`.
+ * Full pricing picture for one plan at `now` (optionally scoped to `billingPeriod`).
  * Returns { price, originalPrice, effectivePrice, discountAmount,
  *           discountPercent, discount: {...normalised, active} }.
  * `price`/`originalPrice` are the list price (null = contact sales);
  * `effectivePrice` is what a buyer pays right now.
  */
-export function planPricing(plan = {}, now = new Date()) {
+export function planPricing(plan = {}, now = new Date(), billingPeriod = null) {
   const discount = normalizeDiscount(plan);
-  const active = isDiscountActive(plan, now);
+  const active = isDiscountActive(plan, now, billingPeriod);
   const listPrice = plan.price == null ? null : Number(plan.price);
   let discountAmount = 0;
   if (active && listPrice != null && listPrice > 0) {
@@ -276,6 +294,7 @@ export function parseDiscountInput(body = {}, listPrice) {
     discountEndsAt: body.discountEndsAt || null,
     discountMaxRedemptions: body.discountMaxRedemptions,
     discountRedemptions: body.discountRedemptions,
+    discountBillingPeriods: body.discountBillingPeriods,
   });
   const fail = (message) => {
     throw Object.assign(new Error(message), { status: 400, code: 'BAD_PLAN_DISCOUNT' });

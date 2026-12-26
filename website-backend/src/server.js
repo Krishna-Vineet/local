@@ -45,26 +45,32 @@ if (!process.env.RAZORPAY_WEBHOOK_SECRET) {
 const allowedOriginsList = [
   'https://happypix.com.au',
   'https://www.happypix.com.au',
-  'https://happypix.com.au',
-  'https://www.happypix.com.au',
+  'https://crm.happypix.com.au',
+  'https://demo.happypix.com.au',
+  'https://api.happypix.com.au',
+  'https://weburl.happypix.com.au',
+  'https://docs.happypix.com.au',
   'https://happypix.vercel.app',
   'https://happypixcrm.vercel.app',
   'https://happypixdocs.vercel.app',
 ];
 if (process.env.ALLOWED_ORIGINS) {
-  allowedOriginsList.push(...process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean));
+  allowedOriginsList.push(
+    ...process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean)
+  );
 }
 const allowedOriginsSet = new Set(allowedOriginsList);
 
 function isOriginAllowed(origin) {
   if (!origin) return true; // curl, server-to-server, webhooks
-  if (allowedOriginsSet.has(origin)) return true;
+  const normalizedOrigin = String(origin).trim().replace(/\/+$/, '');
+  if (allowedOriginsSet.has(normalizedOrigin)) return true;
   // Match any genuine HappyPix Vercel deployment (preview branches like happypix-gytsulo41-happypixs-projects.vercel.app)
-  if (/^https:\/\/(happypix|happypixcrm|happypixbackend|happypixdocs)[a-z0-9-]*\.vercel\.app$/.test(origin)) {
+  if (/^https:\/\/(happypix|happypixcrm|happypixbackend|happypix-v2-backend|happypixurl|happypixdocs)[a-z0-9-]*\.vercel\.app$/.test(normalizedOrigin)) {
     return true;
   }
   // Local development
-  if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+  if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) {
     return true;
   }
   return false;

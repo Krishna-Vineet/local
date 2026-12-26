@@ -54,6 +54,11 @@ export default function Software() {
                   <ul className="checks" style={{ marginTop: 18 }}>
                     {p.points.map((pt) => <li key={pt}><span>{pt}</span></li>)}
                   </ul>
+                  {p.url ? (
+                    <a className="btn btn-pink" href={p.url} rel="noopener noreferrer" style={{ marginTop: 18 }}>Download app</a>
+                  ) : (
+                    <button className="btn" type="button" disabled style={{ marginTop: 18 }}>Download app</button>
+                  )}
                 </article>
               </Reveal>
             ))}

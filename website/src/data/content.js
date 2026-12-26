@@ -4,6 +4,8 @@
 // HappyPix stack actually ships today (booth + CRM + this website).
 // Roadmap items are always badged honestly as Launching / Coming soon.
 
+const WIN_APP_URL = import.meta.env.VITE_WIN_APP_URL
+
 export const BRAND = {
   pink: '#EA097F',
   pinkDeep: '#9E0554',
@@ -75,16 +77,19 @@ export const PLATFORMS = [
     id: 'android', name: 'Android Tablets', icon: 'tablet', status: 'Launching soon',
     text: 'Turn the tablets you already own into full HappyPix booths — portable roaming mode with tablet camera or Canon CCAPI over Wi-Fi.',
     points: ['Kiosk lock-down', 'Tablet camera + Canon Wi-Fi', 'Works offline, syncs later'],
+    url: '',
   },
   {
     id: 'ipad', name: 'iPad', icon: 'tablet', status: 'Launching soon',
     text: 'The prettiest front-of-house deserves the prettiest booth. Lightweight roaming with iPad front camera or wireless Canon CCAPI tethering.',
     points: ['Front & rear camera flow', 'Canon Wi-Fi (CCAPI)', 'Guided-access ready'],
+    url: '',
   },
   {
-    id: 'windows', name: 'Windows Kiosk', icon: 'monitor', status: 'Launching soon',
+    id: 'windows', name: 'Windows Kiosk', icon: 'monitor', status: 'Available',
     text: 'Studio-grade photo booth powerhouse: Canon & Nikon USB SDK tethering, DNP dye-sub printers and touchscreens for weddings and rental fleets.',
     points: ['Canon & Nikon USB SDK', 'DNP dye-sub printers', 'Studio-grade live view'],
+    url: WIN_APP_URL,
   },
 ]
 

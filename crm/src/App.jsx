@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 import { useApp } from './context/AppContext.jsx'
 import { useRoute, navigate } from './lib/router.jsx'
-import { PERMS, roleHasPermission, landingPath, isPlatformRole, normalizeRole, ROLES } from './lib/roles.js'
+import { PERMS, roleHasPermission, safeLandingPath, isPlatformRole, normalizeRole, ROLES } from './lib/roles.js'
 import { api } from './api/index.js'
 import AppShell from './components/layout/AppShell.jsx'
+import { PageLoader } from './components/ui.jsx'
 import Login from './pages/Login.jsx'
 import PlatformDashboard from './pages/platform/PlatformDashboard.jsx'
 import PlatformRevenue from './pages/platform/PlatformRevenue.jsx'
@@ -75,38 +76,40 @@ export default function App() {
     }
   }, [user?.id, user?.orgName])
 
+  const fallbackRoute = safeLandingPath(role, '/login')
+  const route = ROUTES[path]
+
+  let redirectTarget = null
   if (!isAuthed) {
-    if (path !== '/login' && path !== '/forgot-password') navigate('/login')
+    if (path !== '/login' && path !== '/forgot-password') redirectTarget = '/login'
+  } else if (path === '/login' || !route) {
+    redirectTarget = fallbackRoute
+  } else if (route.scope === 'platform' && !isPlatformRole(role)) {
+    redirectTarget = fallbackRoute
+  } else if (route.scope === 'org' && isPlatformRole(role)) {
+    redirectTarget = fallbackRoute
+  } else if (route.perm && !roleHasPermission(role, route.perm)) {
+    redirectTarget = fallbackRoute
+  } else if (route.roles && !route.roles.includes(role)) {
+    redirectTarget = fallbackRoute
+  }
+
+  useEffect(() => {
+    if (redirectTarget && redirectTarget !== path) {
+      navigate(redirectTarget)
+    }
+  }, [redirectTarget, path])
+
+  if (!isAuthed || fallbackRoute === '/login') {
     return <Login />
   }
 
-  if (path === '/login') {
-    navigate(landingPath(role))
-    return null
-  }
-
-  const route = ROUTES[path]
-
-  // Unknown route or not allowed → landing page.
-  if (!route) {
-    navigate(landingPath(role))
-    return null
-  }
-  if (route.scope === 'platform' && !isPlatformRole(role)) {
-    navigate(landingPath(role))
-    return null
-  }
-  if (route.scope === 'org' && isPlatformRole(role)) {
-    navigate(landingPath(role))
-    return null
-  }
-  if (route.perm && !roleHasPermission(role, route.perm)) {
-    navigate(landingPath(role))
-    return null
-  }
-  if (route.roles && !route.roles.includes(role)) {
-    navigate(landingPath(role))
-    return null
+  if (redirectTarget) {
+    return (
+      <AppShell>
+        <PageLoader />
+      </AppShell>
+    )
   }
 
   const Comp = route.comp

@@ -68,7 +68,7 @@ const resolveDownloadWebsiteBase = (snapshotUrl?: string): string => {
   if (fromEnv && typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
     return fromEnv.trim().replace(/\/+$/, '')
   }
-  return 'https://happypix.vercel.app'
+  return 'https://happypix.com.au'
 }
 
 function App() {

@@ -28,7 +28,7 @@ import {
 } from '../../../../packages/ui/src/index';
 import { AppShell } from '../components/AppShell';
 import { useBooth } from '../context/BoothProvider';
-import { boothApi } from '@happypix/api';
+import { boothApi, resolveDownloadWebsiteBase } from '@happypix/api';
 import SoundManager from '../utils/SoundManager';
 import type { RootStackParamList } from '../../App';
 
@@ -62,17 +62,6 @@ export const OrderSuccessScreen: React.FC<Props> = ({ navigation }) => {
   const [seconds, setSeconds] = useState(30);
   const [paused, setPaused] = useState(false);
   const autoSharedRef = useRef(false);
-
-  const resolveDownloadWebsiteBase = (snapshotUrl?: string): string => {
-    if (snapshotUrl && typeof snapshotUrl === 'string' && snapshotUrl.trim().length > 0) {
-      return snapshotUrl.trim().replace(/\/+$/, '');
-    }
-    const fromEnv = process.env.EXPO_PUBLIC_WEBSITE_URL;
-    if (fromEnv && typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
-      return fromEnv.trim().replace(/\/+$/, '');
-    }
-    return 'https://happypix.vercel.app';
-  };
 
   const websiteBase = resolveDownloadWebsiteBase(snapshot?.settings?.websiteUrl);
   const guaranteedShareUrl = session?.id

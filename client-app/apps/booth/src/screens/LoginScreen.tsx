@@ -29,7 +29,7 @@ import {
 } from '../../../../packages/ui/src/index';
 import { AppLogo } from '../components/AppLogo';
 import { useBooth } from '../context/BoothProvider';
-import { getBoothApiUrl, setStoredApiUrl } from '@happypix/api';
+import { LIVE_BOOTH_API_URL, getBoothApiUrl, setStoredApiUrl } from '@happypix/api';
 import SoundManager from '../utils/SoundManager';
 import type { RootStackParamList } from '../../App';
 
@@ -380,7 +380,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 onPress={() => {
                   const current = getBoothApiUrl();
                   const target = current.includes('10.0.2.2') || current.includes('localhost')
-                    ? 'https://happypix-v2-backend.vercel.app'
+                    ? LIVE_BOOTH_API_URL
                     : 'http://10.0.2.2:5000';
                   void setStoredApiUrl(target);
                   setTelemetry((prev) => ({ ...prev, network: { status: 'checking', value: 'Checking connection…' } }));

@@ -32,6 +32,11 @@ const subscriptionPlanSchema = new mongoose.Schema(
     // Client-count-based campaigns: discount stops after N redemptions.
     discountMaxRedemptions: { type: Number, default: 0 },
     discountRedemptions: { type: Number, default: 0 },
+    discountBillingPeriods: {
+      type: [String],
+      enum: ['monthly', 'quarterly', 'semiannual', 'annual'],
+      default: [],
+    },
     durationMonths: { type: Number, required: true },
     durationLabel: { type: String, required: true },
     devices: { type: Number, required: true },

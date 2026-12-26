@@ -19,10 +19,18 @@ const toDateOrNull = (value) => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
+export const VALID_DISCOUNT_BILLING_PERIODS = Object.freeze(['monthly', 'quarterly', 'semiannual', 'annual']);
+
 export function normalizeDiscount(plan = {}) {
   const type = ['percent', 'flat'].includes(plan.discountType) ? plan.discountType : 'none';
   const value = Number(plan.discountValue);
   const maxRedemptions = Number(plan.discountMaxRedemptions);
+  const rawPeriods = Array.isArray(plan.discountBillingPeriods) ? plan.discountBillingPeriods : [];
+  const discountBillingPeriods = [...new Set(
+    rawPeriods
+      .map((p) => String(p || '').trim().toLowerCase())
+      .filter((p) => VALID_DISCOUNT_BILLING_PERIODS.includes(p)),
+  )];
   return {
     discountType: type,
     discountValue: type === 'none' || !Number.isFinite(value) || value < 0 ? 0 : value,
@@ -32,6 +40,7 @@ export function normalizeDiscount(plan = {}) {
     // 0/absent = unlimited; >0 = only the first N redemptions get the discount.
     discountMaxRedemptions: type === 'none' || !Number.isFinite(maxRedemptions) || maxRedemptions < 0 ? 0 : Math.floor(maxRedemptions),
     discountRedemptions: Math.max(0, Number(plan.discountRedemptions) || 0),
+    discountBillingPeriods,
   };
 }
 
@@ -42,10 +51,16 @@ export function discountSlotsLeft(plan = {}) {
   return Math.max(0, discount.discountMaxRedemptions - discount.discountRedemptions);
 }
 
-export function isDiscountActive(plan = {}, now = new Date()) {
+export function isDiscountActive(plan = {}, now = new Date(), billingPeriod = null) {
   const discount = normalizeDiscount(plan);
   if (discount.discountType === 'none' || discount.discountValue <= 0) return false;
   if (plan.price == null || Number(plan.price) <= 0) return false;
+  if (billingPeriod) {
+    const normalizedPeriod = String(billingPeriod).trim().toLowerCase();
+    if (discount.discountBillingPeriods.length > 0 && !discount.discountBillingPeriods.includes(normalizedPeriod)) {
+      return false;
+    }
+  }
   const at = now instanceof Date ? now : new Date(now);
   if (discount.discountStartsAt && at < discount.discountStartsAt) return false;
   if (discount.discountEndsAt && at > discount.discountEndsAt) return false;
@@ -54,9 +69,9 @@ export function isDiscountActive(plan = {}, now = new Date()) {
   return true;
 }
 
-export function planPricing(plan = {}, now = new Date()) {
+export function planPricing(plan = {}, now = new Date(), billingPeriod = null) {
   const discount = normalizeDiscount(plan);
-  const active = isDiscountActive(plan, now);
+  const active = isDiscountActive(plan, now, billingPeriod);
   const listPrice = plan.price == null ? null : Number(plan.price);
   let discountAmount = 0;
   if (active && listPrice != null && listPrice > 0) {

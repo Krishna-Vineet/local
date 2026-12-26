@@ -11,7 +11,7 @@ const emptyPlan = {
   kind: 'plan', priceMonthly: '', priceQuarterly: '', priceSemiannual: '', priceAnnual: '',
   billingNote: 'excluding GST 18%', aiCredits: 0,
   discountType: 'none', discountValue: '', discountLabel: '', discountStartsAt: '', discountEndsAt: '',
-  discountMaxRedemptions: '', 
+  discountMaxRedemptions: '', discountBillingPeriods: [],
 }
 
 const DURATION_OPTIONS = [
@@ -21,10 +21,22 @@ const DURATION_OPTIONS = [
   { id: 'monthly', label: '1 Month', months: 1, unitLabel: '/year' },
 ]
 
+const DURATION_LABEL_BY_ID = Object.fromEntries(DURATION_OPTIONS.map((d) => [d.id, d.label]))
+
+function periodBasePrice(plan, periodId) {
+  const inrMap = plan.billing?.inr || {}
+  const num = (v) => (v === '' || v == null ? null : Number(v))
+  const monthly = num(inrMap.monthly ?? plan.priceMonthly ?? plan.price)
+  if (periodId === 'annual') return num(inrMap.annual ?? plan.priceAnnual) ?? (monthly != null ? monthly * 12 : null)
+  if (periodId === 'semiannual') return num(inrMap.semiannual ?? plan.priceSemiannual) ?? (monthly != null ? monthly * 6 : null)
+  if (periodId === 'quarterly') return num(inrMap.quarterly ?? plan.priceQuarterly) ?? (monthly != null ? monthly * 3 : null)
+  return monthly
+}
+
 // Mirror of backend services/planService.js planPricing() — used ONLY for
 // instant preview in the editor; the server remains the source of truth and
 // returns `plan.pricing` which the cards prefer when present.
-export function computePricing(plan, now = new Date()) {
+export function computePricing(plan, now = new Date(), billingPeriod = null) {
   const price = plan.price === '' || plan.price == null ? null : Number(plan.price)
   const type = ['percent', 'flat'].includes(plan.discountType) ? plan.discountType : 'none'
   const value = Number(plan.discountValue) || 0
@@ -32,16 +44,18 @@ export function computePricing(plan, now = new Date()) {
   const ends = plan.discountEndsAt ? new Date(plan.discountEndsAt) : null
   const maxRedemptions = Number(plan.discountMaxRedemptions) || 0
   const redemptions = Number(plan.discountRedemptions) || 0
-  let active = type !== 'none' && value > 0 && price != null && price > 0
+  const billingPeriods = Array.isArray(plan.discountBillingPeriods) ? plan.discountBillingPeriods : []
+  const matchesPeriod = !billingPeriod || billingPeriods.length === 0 || billingPeriods.includes(billingPeriod)
+  let active = type !== 'none' && value > 0 && price != null && price > 0 && matchesPeriod
   if (active && starts && now < starts) active = false
   if (active && ends && now > ends) active = false
   if (active && maxRedemptions > 0 && redemptions >= maxRedemptions) active = false
-  const scheduled = type !== 'none' && value > 0 && price != null && price > 0 && starts && now < starts
+  const scheduled = type !== 'none' && value > 0 && price != null && price > 0 && matchesPeriod && starts && now < starts
   const amount = active ? (type === 'percent' ? Math.round((price * Math.min(100, value)) / 100) : Math.min(price, Math.round(value))) : 0
   return {
     price, effectivePrice: price == null ? null : price - amount, discountAmount: amount,
     discountPercent: price && amount ? Math.round((amount / price) * 100) : 0,
-    active, scheduled, type, value, starts, ends, maxRedemptions, redemptions,
+    active, scheduled, type, value, starts, ends, maxRedemptions, redemptions, billingPeriods,
     slotsLeft: maxRedemptions > 0 ? Math.max(0, maxRedemptions - redemptions) : null,
   }
 }
@@ -56,6 +70,9 @@ const toLocalInput = (iso) => {
 const fromLocalInput = (value) => (value ? new Date(value).toISOString() : null)
 
 function PlanCard({ plan, selectedDuration = 'annual', onEdit, onDelete }) {
+  const billingPeriods = Array.isArray(plan.discountBillingPeriods)
+    ? plan.discountBillingPeriods
+    : (Array.isArray(plan.pricing?.discount?.discountBillingPeriods) ? plan.pricing.discount.discountBillingPeriods : [])
   const pricing = plan.pricing
     ? {
         price: plan.pricing.originalPrice,
@@ -65,41 +82,61 @@ function PlanCard({ plan, selectedDuration = 'annual', onEdit, onDelete }) {
         active: plan.pricing.discount.active,
         scheduled: false,
         type: plan.pricing.discount.discountType,
+        value: plan.pricing.discount.discountValue,
         ends: plan.pricing.discount.discountEndsAt ? new Date(plan.pricing.discount.discountEndsAt) : null,
         starts: plan.pricing.discount.discountStartsAt ? new Date(plan.pricing.discount.discountStartsAt) : null,
         redemptions: Number(plan.pricing.discount.discountRedemptions) || 0,
         slotsLeft: plan.pricing.discount.discountMaxRedemptions > 0 ? Math.max(0, Number(plan.pricing.discount.discountMaxRedemptions) - (Number(plan.pricing.discount.discountRedemptions) || 0)) : null,
+        billingPeriods,
       }
     : computePricing(plan)
 
   const inrMap = plan.billing?.inr || {}
   const isFree = pricing.price === 0 && plan.key === 'trial'
   const isCustom = pricing.price == null && inrMap.monthly == null
+  const discountApplies = pricing.active && (billingPeriods.length === 0 || billingPeriods.includes(selectedDuration))
+  const scheduledApplies = pricing.scheduled && (billingPeriods.length === 0 || billingPeriods.includes(selectedDuration))
 
-  let perMonthDisplay = pricing.active ? pricing.effectivePrice : pricing.price
+  let perMonthDisplay = discountApplies ? pricing.effectivePrice : pricing.price
+  let strikePerMonth = null
+  let selectedDiscountAmount = 0
+  let selectedDiscountPercent = 0
   let periodSubtitle = plan.durationLabel || `${plan.durationMonths} months`
 
   if (!isFree && !isCustom) {
     const devLabel = `${plan.devices} Device${plan.devices === 1 ? '' : 's'}`
-    if (selectedDuration === 'annual' && (inrMap.annual != null || plan.priceAnnual != null)) {
-      const total = Number(inrMap.annual ?? plan.priceAnnual)
-      perMonthDisplay = inrMap.annualPerMonth ?? Math.round(total / 12)
-      periodSubtitle = `Annual: ${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(total)}/year (excluding GST 18%)`
-    } else if (selectedDuration === 'semiannual' && (inrMap.semiannual != null || plan.priceSemiannual != null)) {
-      const total = Number(inrMap.semiannual ?? plan.priceSemiannual)
-      perMonthDisplay = inrMap.semiannualPerMonth ?? Math.round(total / 6)
-      periodSubtitle = `${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(total)}/6 Months (excluding GST 18%)`
-    } else if (selectedDuration === 'quarterly' && (inrMap.quarterly != null || plan.priceQuarterly != null)) {
-      const total = Number(inrMap.quarterly ?? plan.priceQuarterly)
-      perMonthDisplay = inrMap.quarterlyPerMonth ?? Math.round(total / 3)
-      periodSubtitle = `${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(total)}/3 Months (excluding GST 18%)`
-    } else if (inrMap.monthly != null || plan.priceMonthly != null || pricing.price != null) {
-      const m = Number(inrMap.monthly ?? plan.priceMonthly ?? pricing.price)
-      perMonthDisplay = pricing.active ? pricing.effectivePrice : m
-      const annualized = inrMap.monthlyAnnualized ?? m * 12
-      periodSubtitle = `Monthly: ${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(annualized)}/year (excluding GST 18%)`
+    const monthsCount = selectedDuration === 'annual' ? 12 : selectedDuration === 'semiannual' ? 6 : selectedDuration === 'quarterly' ? 3 : 1
+    let baseTotal = periodBasePrice(plan, selectedDuration)
+    if (baseTotal != null) {
+      const basePerMonth = Math.round(baseTotal / monthsCount)
+      let finalTotal = baseTotal
+      if (discountApplies) {
+        selectedDiscountAmount = pricing.type === 'percent'
+          ? Math.round((baseTotal * Math.min(100, Number(pricing.value ?? plan.discountValue) || 0)) / 100)
+          : Math.min(baseTotal, Math.round(Number(pricing.value ?? plan.discountValue) || 0))
+        finalTotal = Math.max(0, baseTotal - selectedDiscountAmount)
+        selectedDiscountPercent = baseTotal > 0 ? Math.round((selectedDiscountAmount / baseTotal) * 100) : 0
+        perMonthDisplay = Math.round(finalTotal / monthsCount)
+        if (perMonthDisplay !== basePerMonth) strikePerMonth = basePerMonth
+      } else {
+        perMonthDisplay = basePerMonth
+      }
+      if (selectedDuration === 'annual') {
+        periodSubtitle = `Annual: ${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(finalTotal)}/year (excluding GST 18%)`
+      } else if (selectedDuration === 'semiannual') {
+        periodSubtitle = `${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(finalTotal)}/6 Months (excluding GST 18%)`
+      } else if (selectedDuration === 'quarterly') {
+        periodSubtitle = `${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(finalTotal)}/3 Months (excluding GST 18%)`
+      } else {
+        const annualized = finalTotal * 12
+        periodSubtitle = `Monthly: ${inr(perMonthDisplay)}/Month - ${devLabel} = ${inr(annualized)}/year (excluding GST 18%)`
+      }
     }
   }
+
+  const scopeBadge = pricing.active && billingPeriods.length > 0
+    ? `Offer on: ${billingPeriods.map((id) => DURATION_LABEL_BY_ID[id] || id).join(', ')}`
+    : null
 
   return (
     <Card style={{ overflow: 'hidden', opacity: plan.active ? 1 : 0.66, display: 'flex', flexDirection: 'column' }}>
@@ -121,16 +158,16 @@ function PlanCard({ plan, selectedDuration = 'annual', onEdit, onDelete }) {
           <div style={{ fontSize: 24, fontWeight: 750, letterSpacing: '-.03em', color: 'var(--ink)' }}>
             {isCustom ? 'Contact sales' : isFree ? 'Free' : `${inr(perMonthDisplay)}/Month`}
           </div>
-          {pricing.active && selectedDuration === 'monthly' ? <div className="t13 faint" style={{ textDecoration: 'line-through' }}>{inr(pricing.price)}</div> : null}
-          {pricing.active ? <Chip tone="pink">−{pricing.discountPercent}%</Chip> : pricing.scheduled ? <Chip tone="info">Discount scheduled</Chip> : null}
+          {discountApplies && strikePerMonth != null ? <div className="t13 faint" style={{ textDecoration: 'line-through' }}>{inr(strikePerMonth)}</div> : null}
+          {discountApplies ? <Chip tone="pink">−{selectedDiscountPercent}%</Chip> : scheduledApplies ? <Chip tone="info">Discount scheduled</Chip> : scopeBadge ? <Chip tone="neutral">{scopeBadge}</Chip> : null}
         </div>
         <div className="t11 muted" style={{ marginTop: 3 }}>
           {periodSubtitle}
-          {pricing.active ? ` · You save ${inr(pricing.discountAmount)}${pricing.ends ? ` · ends ${relativeTime(pricing.ends.toISOString())}` : ''}` : ''}
-          {pricing.scheduled && pricing.starts ? ` · ${plan.discountType === 'percent' ? `${plan.discountValue}%` : inr(Number(plan.discountValue))} off from ${relativeTime(pricing.starts.toISOString())}` : ''}
-          {!pricing.active && !pricing.scheduled && plan.discountLabel ? ` · ${plan.discountLabel}` : ''}
-          {pricing.active && pricing.slotsLeft != null ? ` · ${pricing.slotsLeft} discounted slot${pricing.slotsLeft === 1 ? '' : 's'} left (${pricing.redemptions} used)` : ''}
-          {pricing.active && pricing.slotsLeft == null ? ` · ${pricing.redemptions} discounted checkout${pricing.redemptions === 1 ? '' : 's'} so far` : ''}
+          {discountApplies ? ` · You save ${inr(selectedDiscountAmount)}${pricing.ends ? ` · ends ${relativeTime(pricing.ends.toISOString())}` : ''}` : ''}
+          {scheduledApplies && pricing.starts ? ` · ${plan.discountType === 'percent' ? `${plan.discountValue}%` : inr(Number(plan.discountValue))} off from ${relativeTime(pricing.starts.toISOString())}` : ''}
+          {!discountApplies && !scheduledApplies && plan.discountLabel && billingPeriods.length === 0 ? ` · ${plan.discountLabel}` : ''}
+          {discountApplies && pricing.slotsLeft != null ? ` · ${pricing.slotsLeft} discounted slot${pricing.slotsLeft === 1 ? '' : 's'} left (${pricing.redemptions} used)` : ''}
+          {discountApplies && pricing.slotsLeft == null ? ` · ${pricing.redemptions} discounted checkout${pricing.redemptions === 1 ? '' : 's'} so far` : ''}
         </div>
       </div>
 
@@ -310,6 +347,9 @@ export default function SubscriptionPlans() {
       discountLabel: plan.discountLabel || '',
       discountStartsAt: toLocalInput(plan.discountStartsAt),
       discountEndsAt: toLocalInput(plan.discountEndsAt),
+      discountBillingPeriods: Array.isArray(plan.discountBillingPeriods)
+        ? plan.discountBillingPeriods
+        : (Array.isArray(plan.pricing?.discount?.discountBillingPeriods) ? plan.pricing.discount.discountBillingPeriods : []),
     })
   }
 
@@ -340,11 +380,15 @@ export default function SubscriptionPlans() {
     // Discount validation mirrors the backend (planService.parseDiscountInput).
     if (draft.discountType !== 'none') {
       const value = Number(draft.discountValue)
-      const price = draft.price === '' ? null : Number(draft.price)
+      const periods = Array.isArray(draft.discountBillingPeriods) ? draft.discountBillingPeriods : []
+      const candidatePrices = (periods.length > 0 ? periods : DURATION_OPTIONS.map((d) => d.id))
+        .map((id) => periodBasePrice(draft, id))
+        .filter((v) => v != null && v > 0)
+      const price = candidatePrices.length > 0 ? Math.min(...candidatePrices) : (draft.price === '' ? null : Number(draft.price))
       if (!value || value <= 0) return setError('Enter a discount value, or set the discount type to None.')
       if (draft.discountType === 'percent' && value > 100) return setError('Percent discount must be between 1 and 100.')
       if (draft.discountType === 'flat' && (price == null || price === 0)) return setError('A flat (₹) discount needs a priced plan.')
-      if (draft.discountType === 'flat' && price != null && value >= price) return setError('Flat discount must be less than the plan price.')
+      if (draft.discountType === 'flat' && price != null && value >= price) return setError(`Flat discount must be less than the lowest selected duration price (${inr(price)}).`)
       if (draft.discountType === 'percent' && (price == null || price === 0)) return setError('A percent discount needs a priced plan.')
       if (draft.discountStartsAt && draft.discountEndsAt && new Date(draft.discountEndsAt) <= new Date(draft.discountStartsAt)) {
         return setError('Discount end must be after its start.')
@@ -375,6 +419,7 @@ export default function SubscriptionPlans() {
         discountLabel: (draft.discountLabel || '').trim(),
         discountStartsAt: draft.discountType === 'none' ? null : fromLocalInput(draft.discountStartsAt),
         discountEndsAt: draft.discountType === 'none' ? null : fromLocalInput(draft.discountEndsAt),
+        discountBillingPeriods: draft.discountType === 'none' ? [] : (Array.isArray(draft.discountBillingPeriods) ? draft.discountBillingPeriods : []),
       }
       if (editing === 'new') await api.platform.createPlan(body)
       else await api.platform.updatePlan(editing.id, body)
@@ -645,14 +690,82 @@ export default function SubscriptionPlans() {
                   <TextInput type="datetime-local" value={draft.discountEndsAt} disabled={draft.discountType === 'none'} onChange={(e) => setDraft({ ...draft, discountEndsAt: e.target.value })} />
                 </Field>
               </div>
-              {draft.discountType !== 'none' && draft.price !== '' && Number(draft.price) > 0 ? (() => {
-                const preview = computePricing({ ...draft, price: Number(draft.price), discountValue: Number(draft.discountValue) || 0, discountStartsAt: fromLocalInput(draft.discountStartsAt), discountEndsAt: fromLocalInput(draft.discountEndsAt) })
+              {draft.kind !== 'addon' ? (
+                <div style={{ marginTop: 12 }}>
+                  <div className="t12 fw6" style={{ marginBottom: 4 }}>Apply discount to durations</div>
+                  <div className="t11 muted" style={{ marginBottom: 8 }}>
+                    Choose specific durations (e.g. only <b>1 Month</b> so <b>12 Months</b> keeps its standard price), or select <b>All durations</b>.
+                  </div>
+                  <div className="row gap-6 wrap">
+                    {(() => {
+                      const selectedPeriods = Array.isArray(draft.discountBillingPeriods) ? draft.discountBillingPeriods : []
+                      const allSelected = selectedPeriods.length === 0
+                      const togglePeriod = (periodId) => {
+                        if (draft.discountType === 'none') return
+                        const next = selectedPeriods.includes(periodId)
+                          ? selectedPeriods.filter((p) => p !== periodId)
+                          : [...selectedPeriods, periodId]
+                        setDraft({ ...draft, discountBillingPeriods: next.length === DURATION_OPTIONS.length ? [] : next })
+                      }
+                      const pillStyle = (isActive) => ({
+                        border: `1px solid ${isActive ? 'var(--hp-pink)' : 'var(--line)'}`,
+                        background: isActive ? 'var(--hp-pink)' : 'var(--surface)',
+                        color: isActive ? '#fff' : 'var(--ink-2)',
+                        borderRadius: 6,
+                        padding: '5px 11px',
+                        fontSize: 12,
+                        fontWeight: 650,
+                        cursor: draft.discountType === 'none' ? 'not-allowed' : 'pointer',
+                        opacity: draft.discountType === 'none' ? 0.55 : 1,
+                      })
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            disabled={draft.discountType === 'none'}
+                            style={pillStyle(allSelected)}
+                            onClick={() => setDraft({ ...draft, discountBillingPeriods: [] })}
+                          >
+                            All durations
+                          </button>
+                          {[...DURATION_OPTIONS].reverse().map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={draft.discountType === 'none'}
+                              style={pillStyle(selectedPeriods.includes(opt.id))}
+                              onClick={() => togglePeriod(opt.id)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </>
+                      )
+                    })()}
+                  </div>
+                </div>
+              ) : null}
+              {draft.discountType !== 'none' ? (() => {
+                const selectedPeriods = Array.isArray(draft.discountBillingPeriods) ? draft.discountBillingPeriods : []
+                const previewPeriod = selectedPeriods.length > 0 ? selectedPeriods[0] : 'monthly'
+                const previewBase = periodBasePrice(draft, previewPeriod)
+                if (previewBase == null || previewBase <= 0) return null
+                const preview = computePricing({
+                  ...draft,
+                  price: previewBase,
+                  discountValue: Number(draft.discountValue) || 0,
+                  discountStartsAt: fromLocalInput(draft.discountStartsAt),
+                  discountEndsAt: fromLocalInput(draft.discountEndsAt),
+                })
+                const scopeLabel = selectedPeriods.length === 0
+                  ? 'All durations'
+                  : selectedPeriods.map((id) => DURATION_LABEL_BY_ID[id] || id).join(', ')
                 return (
                   <div className="t12" style={{ marginTop: 10, padding: '9px 11px', borderRadius: 'var(--r-sm)', background: 'var(--surface)', border: '1px solid var(--line-soft)' }}>
                     {preview.active
-                      ? <>Live now: <b>{inr(preview.price)}</b> → <b style={{ color: 'var(--hp-pink-deep)' }}>{inr(preview.effectivePrice)}</b> (saves {inr(preview.discountAmount)}, −{preview.discountPercent}%)</>
+                      ? <>Live ({scopeLabel}) — e.g. {DURATION_LABEL_BY_ID[previewPeriod] || previewPeriod}: <b>{inr(preview.price)}</b> → <b style={{ color: 'var(--hp-pink-deep)' }}>{inr(preview.effectivePrice)}</b> (saves {inr(preview.discountAmount)}, −{preview.discountPercent}%)</>
                       : preview.scheduled
-                        ? <>Scheduled: becomes <b>{inr(preview.price - (preview.type === 'percent' ? Math.round((preview.price * Math.min(100, preview.value || Number(draft.discountValue))) / 100) : Math.min(preview.price, Number(draft.discountValue))))}</b> when the window starts.</>
+                        ? <>Scheduled ({scopeLabel}): becomes <b>{inr(preview.price - (preview.type === 'percent' ? Math.round((preview.price * Math.min(100, preview.value || Number(draft.discountValue))) / 100) : Math.min(preview.price, Number(draft.discountValue))))}</b> when the window starts.</>
                         : <>Not live at the current price/dates — check the value and the discount duration.</>}
                   </div>
                 )

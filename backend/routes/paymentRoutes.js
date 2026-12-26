@@ -18,9 +18,6 @@ import { applyCoupon, findCouponForOrg, recordCouponRedemption } from '../servic
 
 const router = express.Router();
 
-// Client URL for generating QR download links
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
-
 // ─── Helper: get settings for an organization with global fallback ──────────
 const getSettingsForOrg = async (organizationId) => {
   if (organizationId) {
@@ -182,7 +179,7 @@ const getClientUrl = (req) => {
       return `http://${ipOnly}:5173`;
     }
   }
-  return process.env.CLIENT_URL || 'https://happypix.vercel.app';
+  return process.env.WEBSITE_URL;
 };
 
 // Helper: Generate a digital download token (24h expiry)

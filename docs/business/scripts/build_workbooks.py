@@ -1484,7 +1484,7 @@ def build_handover():
         ("Code signing (Windows)", "Certificate store", "⟨Desktop Lead⟩", "⟨Founder⟩", "High", "2026-10-23", "Annual renewal"),
         ("Android signing keystore", "Offline vault", "⟨Mobile Lead⟩", "⟨Founder⟩", "Critical", "2026-10-23", "Losing it breaks updates"),
         ("Apple Developer account", "Apple portal", "⟨Desktop Lead⟩", "⟨Founder⟩", "High", "2026-10-23", "Annual"),
-        ("GitHub organization", "github.com/Krishna-Vineet", "⟨Engineering Lead⟩", "⟨Founder⟩", "Critical", "2026-10-23", "Branch protection + secrets"),
+        ("GitHub organization", "github.com/happy-pix", "⟨Engineering Lead⟩", "⟨Founder⟩", "Critical", "2026-10-23", "Branch protection + secrets"),
         ("Vercel team", "Vercel", "⟨Engineering Lead⟩", "⟨Frontend Engineer⟩", "Critical", "2026-10-23", "Both APIs + both SPAs"),
         ("Hardware fleet", "Physical", "⟨Operations Lead⟩", "⟨Field Technician⟩", "High", "2026-10-23", "Printers, cameras, PCs, tablets"),
         ("Documentation set", "docs/ + business/", "⟨Engineering Lead⟩", "⟨Founder⟩", "Medium", "2026-10-23", "This folder"),

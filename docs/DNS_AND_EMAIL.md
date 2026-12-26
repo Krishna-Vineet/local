@@ -2,7 +2,7 @@
 
 Two domains, two jobs:
 
-- **`happypix.app`** — every application (website, CRM, API, demo, docs).
+- **`happypix.com.au`** — every application (website, CRM, API, demo, docs).
 - **`happypix.com.au`** — mail only, hosted at SiteGround.
 
 Keeping them apart is what makes webmail work. SiteGround serves its browser
@@ -108,9 +108,9 @@ If the client warns about the certificate name, use the exact
 
 ## Migration checklist
 
-Moving from Vercel aliases to `happypix.app`:
+Moving from Vercel aliases to `happypix.com.au`:
 
-1. Add each `*.happypix.app` hostname in the matching Vercel project.
+1. Add each `*.happypix.com.au` hostname in the matching Vercel project.
 2. Create the CNAMEs at the DNS host.
 3. Update every env var in `docs/DEPLOYMENT.md`, including `ALLOWED_ORIGINS`.
 4. Redeploy all four front ends — `VITE_*` values are baked in at build time.

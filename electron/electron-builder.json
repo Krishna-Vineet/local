@@ -3,7 +3,7 @@
   "productName": "HappyPix Booth",
   "publish": {
     "provider": "github",
-    "owner": "Krishna-Vineet",
+    "owner": "happy-pix",
     "repo": "happypix-releases"
   },
   "files": [

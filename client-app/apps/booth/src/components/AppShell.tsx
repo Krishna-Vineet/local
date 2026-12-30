@@ -219,15 +219,24 @@ export const AppShell: React.FC<AppShellProps> = ({
       ) : null}
 
       <Body
-        {...(!bleed ? { scrollEnabled: scrollBody, contentContainerStyle: scrollBody ? { flexGrow: 1, paddingHorizontal: compact ? 16 : 30, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 8 } : { flex: 1 }, keyboardShouldPersistTaps: 'handled' as const } : {})}
-        style={[
+        {...(!bleed ? {
+          scrollEnabled: scrollBody,
+          keyboardShouldPersistTaps: 'handled' as const,
+          contentContainerStyle: [
+            styles.content,
+            stretch ? styles.contentStretch : null,
+            { paddingBottom: Math.max(insets.bottom, verticalScale(14)), width: '100%', maxWidth: 1600, alignSelf: 'center' as const },
+            scrollBody ? { flex: 0, flexGrow: 1, paddingHorizontal: compact ? 16 : 30, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 16) } : null,
+            contentStyle,
+          ],
+        } : {})}
+        style={bleed ? [
           styles.content,
           stretch ? styles.contentStretch : null,
-          bleed ? styles.contentBleed : null,
+          styles.contentBleed,
           { paddingBottom: Math.max(insets.bottom, verticalScale(14)) },
-          scrollBody ? { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 } : { width: '100%', maxWidth: 1600, alignSelf: 'center' },
           contentStyle,
-        ]}
+        ] : styles.scrollViewport}
       >
         {children}
       </Body>
@@ -356,6 +365,7 @@ const styles = StyleSheet.create({
     marginTop: verticalScale(6),
   },
 
+  scrollViewport: { flex: 1, minHeight: 0, width: '100%' },
   content: {
     flex: 1,
     minHeight: 0,

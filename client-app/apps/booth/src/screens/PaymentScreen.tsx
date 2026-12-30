@@ -47,7 +47,8 @@ export const PaymentScreen: React.FC<Props> = ({ navigation }) => {
   } = useBooth();
 
   const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
+  // Side-by-side panels require room for both content and readable controls.
+  const isLandscape = width > height && width >= 900;
   const isFocused = useIsFocused();
 
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);

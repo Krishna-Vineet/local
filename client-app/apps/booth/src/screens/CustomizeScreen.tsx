@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
@@ -153,6 +154,8 @@ const PlacedStickerView: React.FC<{
 /* ── screen ────────────────────────────────────────────────────────────── */
 
 export const CustomizeScreen: React.FC<Props> = ({ navigation }) => {
+  const { width, height } = useWindowDimensions();
+  const stacked = width < 700 || width < height;
   const { theme } = useAppTheme();
   const p = theme.palette;
   const {
@@ -345,9 +348,9 @@ export const CustomizeScreen: React.FC<Props> = ({ navigation }) => {
       subtitle="A few thoughtful touches — without hiding the design you chose."
       testID="customize-screen"
     >
-      <View style={styles.layout}>
+      <View style={[styles.layout, stacked ? { flexDirection: 'column', alignItems: 'stretch', flex: 0 } : null]}>
         {/* preview stage */}
-        <View style={styles.stage}>
+        <View style={[styles.stage, stacked ? { flex: 0, height: Math.min(height * 0.4, 420), width: '100%' } : null]}>
           {/* The frame is measured, not guessed: the sticker layer and the print
               canvas share one coordinate space (percent of the print). */}
           <View style={styles.frame}>
@@ -393,7 +396,7 @@ export const CustomizeScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         {/* tools */}
-        <Card style={styles.tools} elevation="soft">
+        <Card style={{ ...styles.tools, ...(stacked ? { width: '100%' as const, minWidth: 0, maxWidth: undefined, flex: 0, minHeight: 360 } : {}) }} elevation="soft">
           <View style={[styles.tabBar, { backgroundColor: p.surfaceSoft, borderBottomColor: p.line }]}>
             {TABS.map((item) => {
               const active = tab === item.id;

@@ -53,14 +53,14 @@ export const getScreenDimensions = () => {
  * Best for spacing, widths, and margins.
  */
 export const scale = (size: number): number =>
-  (getScreenDimensions().width / GUIDELINE_BASE_WIDTH) * size;
+  Math.min(1.5, Math.max(0.65, getScreenDimensions().width / GUIDELINE_BASE_WIDTH)) * size;
 
 /**
  * Scales a size based on the device height.
  * Best for vertical spacing, heights.
  */
 export const verticalScale = (size: number): number =>
-  (getScreenDimensions().height / GUIDELINE_BASE_HEIGHT) * size;
+  Math.min(1.5, Math.max(0.65, getScreenDimensions().height / GUIDELINE_BASE_HEIGHT)) * size;
 
 /**
  * Moderate scaling for a balanced look.

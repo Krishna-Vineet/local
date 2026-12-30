@@ -91,7 +91,7 @@ export const Button: React.FC<ButtonProps> = ({
         style={[
           styles.base,
           {
-            minHeight: verticalScale(HEIGHT[size]),
+            minHeight: Math.max(44, verticalScale(HEIGHT[size])),
             paddingHorizontal: scale(PADDING[size]),
             backgroundColor: s.bg,
             borderColor: s.border,

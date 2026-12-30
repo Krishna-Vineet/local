@@ -115,10 +115,11 @@ export const SlotSelectionScreen: React.FC<Props> = ({ navigation }) => {
   // `.template-card { flex: 0 0 clamp(260px, 23vw, 345px) }` — fixed card,
   // carousel scrolls sideways instead of the page trying to fit everything.
   const isHorizontalTemplate = orientation === 'landscape';
-  const cardWidth = isHorizontalTemplate
+  const compact = Math.min(width, height) < 600;
+  const cardWidth = compact ? Math.min(width - 48, isLandscape ? 260 : 310) : isHorizontalTemplate
     ? Math.min(scale(560), Math.max(scale(390), width * 0.44))
     : Math.min(scale(345), Math.max(scale(260), width * 0.23));
-  const previewHeight = Math.min(Math.round(height * (isHorizontalTemplate ? 0.55 : 0.41)), scale(isHorizontalTemplate ? 500 : 420));
+  const previewHeight = compact ? Math.max(120, Math.min(height * 0.38, 320)) : Math.min(Math.round(height * (isHorizontalTemplate ? 0.55 : 0.41)), scale(isHorizontalTemplate ? 500 : 420));
 
   const filters: { key: string; label: string; active: boolean; onPress: () => void }[] = [
     { key: 'size-all', label: 'All sizes', active: size === 'all', onPress: () => setSize('all') },
@@ -201,12 +202,13 @@ export const SlotSelectionScreen: React.FC<Props> = ({ navigation }) => {
                 styles.card,
                 {
                   width: cardWidth,
+                  ...(compact ? { alignSelf: 'flex-start' as const } : {}),
                   borderColor: selected ? p.pink : 'transparent',
                   backgroundColor: p.surface,
                 },
               ]}
             >
-              <View style={[styles.preview, { backgroundColor: '#efe8f2' }]}>
+              <View style={[styles.preview, { backgroundColor: '#efe8f2' }, compact ? { flex: 0, height: previewHeight + 16, minHeight: 0 } : null]}>
                 <TemplatePreview
                   template={item}
                   maxHeight={previewHeight}

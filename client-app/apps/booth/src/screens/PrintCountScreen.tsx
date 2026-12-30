@@ -53,7 +53,8 @@ export const PrintCountScreen: React.FC<Props> = ({ navigation }) => {
   } = useBooth();
 
   const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
+  // Side-by-side panels require room for both content and readable controls.
+  const isLandscape = width > height && width >= 900;
   // `.order-preview-card > .template-frame { height: min(34vh, 300px) }`
   const previewHeight = Math.min(Math.round(height * 0.34), scale(300));
   // `.count-options button { width: clamp(58px, 5vw, 78px); aspect-ratio: 1 }`
@@ -115,7 +116,7 @@ export const PrintCountScreen: React.FC<Props> = ({ navigation }) => {
       secondsLeft={secondsLeft}
       testID="prints-screen"
     >
-      <View style={styles.body}>
+      <View style={[styles.body, !isLandscape ? { flex: 0, paddingTop: 16 } : null]}>
       <View style={[styles.grid, isLandscape ? styles.gridRow : styles.gridCol]}>
         <Card style={{ ...styles.panel, ...(isLandscape ? styles.panelLandscape : styles.panelPortrait) }} elevation="soft">
           <Eyebrow color={p.pinkDeep}>Number of prints</Eyebrow>

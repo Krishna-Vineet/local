@@ -99,6 +99,7 @@ export const StartScreen: React.FC<Props> = ({ navigation }) => {
   const { snapshot, setSession, secondsLeft, resetIdleTimer } = useBooth();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
+  const compact = Math.min(width, height) < 600;
 
   const float = useRef(new Animated.Value(0)).current;
   const [pressed, setPressed] = useState(false);
@@ -155,7 +156,7 @@ export const StartScreen: React.FC<Props> = ({ navigation }) => {
             angles, now holding this event's own photographs. Widths are the CSS
             `min(39vw, 570px)`. */}
         <Animated.View
-          style={[styles.art, isLandscape ? null : styles.artPortrait, { transform: [{ translateY: lift }] }]}
+          style={[styles.art, isLandscape ? null : styles.artPortrait, compact ? { width: Math.min(width * (isLandscape ? 0.32 : 0.64), (height - 110) * (isLandscape ? 0.75 : 0.42)), alignSelf: 'center' } : null, { transform: [{ translateY: lift }] }]}
           pointerEvents="none"
         >
           <Polaroid
@@ -188,7 +189,7 @@ export const StartScreen: React.FC<Props> = ({ navigation }) => {
         <View style={[styles.copy, isLandscape ? styles.copyLeft : styles.copyCenter]}>
           <Text style={[styles.eyebrow, { color: p.pinkDeep }]}>WELCOME TO</Text>
           <Text
-            style={[styles.eventName, { color: p.ink }, isLandscape ? styles.textLeft : styles.textCenter]}
+            style={[styles.eventName, { color: p.ink }, compact ? { fontSize: isLandscape ? 28 : 32, lineHeight: isLandscape ? 32 : 36 } : null, isLandscape ? styles.textLeft : styles.textCenter]}
             numberOfLines={2}
           >
             {event?.name || 'The HappyPix Experience'}

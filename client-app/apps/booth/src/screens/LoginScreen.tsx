@@ -64,7 +64,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const p = theme.palette;
   const { login, bootError } = useBooth();
   const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
+  // Side-by-side panels require room for both content and readable controls.
+  const isLandscape = width > height && width >= 900;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

@@ -54,6 +54,7 @@ export const LayoutSelectionScreen: React.FC<Props> = ({ navigation }) => {
   } = useBooth();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
+  const compact = Math.min(width, height) < 600;
   const isFocused = useIsFocused();
   const selected = session.orientation;
 
@@ -105,6 +106,7 @@ export const LayoutSelectionScreen: React.FC<Props> = ({ navigation }) => {
               accessibilityState={{ selected: active }}
               style={[
                 styles.card,
+                compact ? { flex: 0, minHeight: 160, paddingHorizontal: 16, paddingVertical: 18, gap: 16 } : null,
                 {
                   borderColor: active ? p.pink : 'transparent',
                   backgroundColor: 'rgba(255,255,255,0.82)',
@@ -112,12 +114,13 @@ export const LayoutSelectionScreen: React.FC<Props> = ({ navigation }) => {
                 active ? styles.cardActive : null,
               ]}
             >
-              <View style={styles.paperStage}>
+              <View style={[styles.paperStage, compact ? { width: isLandscape ? 100 : 120, height: 130 } : null]}>
                 <View
                   style={[
                     styles.paper,
                     portrait ? styles.paperPortrait : styles.paperLandscape,
                     portrait ? styles.paperTiltLeft : styles.paperTiltRight,
+                    compact ? { width: portrait ? 76 : 108, height: portrait ? 120 : 76, padding: 5, borderWidth: 4 } : null,
                   ]}
                 >
                   <View style={[styles.paperSlots, portrait ? styles.paperSlotsCol : styles.paperSlotsRow]}>
@@ -129,8 +132,8 @@ export const LayoutSelectionScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
               </View>
 
-              <View style={styles.cardCopy}>
-                <Text style={[styles.cardTitle, { color: p.ink }]}>{option.title}</Text>
+              <View style={[styles.cardCopy, { minWidth: 0 }]}>
+                <Text style={[styles.cardTitle, { color: p.ink }, compact ? { fontSize: 21 } : null]}>{option.title}</Text>
                 <Text style={[styles.cardBlurb, { color: p.muted }]}>{option.blurb}</Text>
               </View>
 

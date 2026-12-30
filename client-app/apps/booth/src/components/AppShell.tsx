@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View, ScrollView, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { AppLogo } from './AppLogo';
@@ -93,6 +93,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   const isOnline = online ?? booth?.online ?? true;
   const p = theme.palette;
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const compact = Math.min(width, height) < 600;
+  const short = height < 500;
+  const scrollBody = !bleed && (compact || width < height);
+  const Body = bleed ? View : ScrollView;
   const index = step ? FLOW.indexOf(step) : -1;
   const showProgress = !hideProgress && index >= 0;
   const dims = getScreenDimensions();
@@ -136,7 +141,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           {
             // Flush with y = 0 — see the note above `headerHeight`.
             paddingTop: 0,
-            height: headerHeight,
+            height: short ? 48 : headerHeight,
+            paddingHorizontal: compact ? 12 : undefined,
             backgroundColor: night ? 'rgba(15,10,21,0.92)' : 'rgba(255,255,255,0.68)',
             borderBottomColor: night ? 'rgba(255,255,255,0.08)' : 'rgba(88,56,105,0.08)',
           },
@@ -148,7 +154,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               "HappyPix" text node here duplicated the brand and pushed the org
               name far right of where Electron puts it. */}
           <AppLogo width={scale(42)} height={scale(34)} forceDark={night} />
-          {resolvedOrgName ? (
+          {resolvedOrgName && !compact ? (
             <>
               <View style={[styles.divider, { backgroundColor: night ? 'rgba(255,255,255,0.14)' : 'rgba(88,56,105,0.14)' }]} />
               <View style={styles.orgRow}>
@@ -168,7 +174,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           ) : null}
         </View>
 
-        {showProgress ? (
+        {showProgress && !compact ? (
           <View style={styles.progress} accessibilityLabel={`Step ${index + 1} of ${FLOW.length}`}>
             {FLOW.map((item, i) => (
               <ProgressBar key={item} done={i <= index} night={Boolean(night)} />
@@ -203,7 +209,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {title ? (
         <View style={styles.heading}>
-          <Text style={[styles.title, { color: ink }]} numberOfLines={2}>
+          <Text style={[styles.title, { fontSize: short ? 22 : compact ? 26 : fontSize(32), lineHeight: short ? 26 : compact ? 30 : Math.round(fontSize(32) * 1.06) }, { color: ink }]} numberOfLines={2}>
             {title}
           </Text>
           {subtitle ? (
@@ -212,17 +218,19 @@ export const AppShell: React.FC<AppShellProps> = ({
         </View>
       ) : null}
 
-      <View
+      <Body
+        {...(!bleed ? { scrollEnabled: scrollBody, contentContainerStyle: scrollBody ? { flexGrow: 1, paddingHorizontal: compact ? 16 : 30, paddingBottom: Math.max(insets.bottom, 16), paddingTop: 8 } : { flex: 1 }, keyboardShouldPersistTaps: 'handled' as const } : {})}
         style={[
           styles.content,
           stretch ? styles.contentStretch : null,
           bleed ? styles.contentBleed : null,
           { paddingBottom: Math.max(insets.bottom, verticalScale(14)) },
+          scrollBody ? { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 } : { width: '100%', maxWidth: 1600, alignSelf: 'center' },
           contentStyle,
         ]}
       >
         {children}
-      </View>
+      </Body>
     </View>
   );
 };

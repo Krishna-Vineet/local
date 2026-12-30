@@ -263,7 +263,7 @@ export const CaptureScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* `.camera-workspace` — film reel column (landscape) / strip (portrait) + viewfinder */}
         <View style={styles.workspace}>
-          <View style={styles.filmReel}>
+          <View style={[styles.filmReel, width < 600 ? { display: 'none' } : null]}>
             <Text style={styles.filmLabel}>YOUR SHOTS</Text>
             <View style={styles.filmTrack}>
               {reelRows.map((row, rowIndex) => (

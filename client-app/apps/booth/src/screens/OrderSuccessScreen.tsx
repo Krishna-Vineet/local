@@ -72,7 +72,8 @@ export const OrderSuccessScreen: React.FC<Props> = ({ navigation }) => {
   const effectiveShareUrl = outcome?.shareUrl || guaranteedShareUrl;
 
   const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
+  // Side-by-side panels require room for both content and readable controls.
+  const isLandscape = width > height && width >= 900;
   const isSuccess = outcome?.success !== false;
 
   const [showIssueModal, setShowIssueModal] = useState(false);
